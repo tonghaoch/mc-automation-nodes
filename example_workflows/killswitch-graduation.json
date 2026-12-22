@@ -17,7 +17,7 @@
     {
       "id": 2, "type": "McSyncOdspWeb", "title": "Sync existing main",
       "pos": [410, 120], "size": [280, 170], "order": 1, "mode": 0, "flags": {},
-      "properties": { "aux_id": "michaelchen_microsoft/mc-odsp-automation-nodes", "ver": "v1.0.0", "Node name for S&R": "McSyncOdspWeb" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v1.0.0", "Node name for S&R": "McSyncOdspWeb" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 1 },
         { "name": "branch", "type": "COMBO", "link": null, "widget": { "name": "branch" } }
@@ -32,7 +32,7 @@
     {
       "id": 3, "type": "McDetectKillSwitches", "title": "Detect by alias",
       "pos": [770, 120], "size": [300, 170], "order": 2, "mode": 0, "flags": {},
-      "properties": { "aux_id": "michaelchen_microsoft/mc-odsp-automation-nodes", "ver": "v1.0.0", "Node name for S&R": "McDetectKillSwitches" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v1.0.0", "Node name for S&R": "McDetectKillSwitches" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 2 },
         { "name": "workspace", "type": "*", "link": 3 },
@@ -54,7 +54,7 @@
         { "name": "skills", "type": "SKILLS", "link": null }
       ],
       "outputs": [{ "name": "SKILLS", "type": "SKILLS", "links": [5] }],
-      "widgets_values": ["michaelchen_microsoft/mc-odsp-automation-nodes/skills/ks-analysis"]
+      "widgets_values": ["tonghaoch/mc-automation-nodes/skills/ks-analysis"]
     },
     {
       "id": 5, "type": "FactoryAgent", "title": "Review evidence only",
@@ -117,7 +117,7 @@
     {
       "id": 10, "type": "McGraduateKillSwitches", "title": "X-Killer and validation",
       "pos": [2530, 80], "size": [360, 220], "order": 9, "mode": 0, "flags": {},
-      "properties": { "aux_id": "michaelchen_microsoft/mc-odsp-automation-nodes", "ver": "v1.0.0", "Node name for S&R": "McGraduateKillSwitches" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v1.0.0", "Node name for S&R": "McGraduateKillSwitches" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 11 },
         { "name": "candidates", "type": "*", "link": 12 },

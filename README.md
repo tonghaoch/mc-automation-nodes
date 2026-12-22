@@ -4,7 +4,7 @@ Use the [Factory template](example_workflows/killswitch-graduation.json) to scan
 
 ## Prepare the Codespace
 
-1. Give the OdFactory GitHub App read access to this private repository. Add `michaelchen_microsoft/mc-odsp-automation-nodes` in **Workflows > Settings > Node Packs**.
+1. In **Workflows > Settings > Node Packs**, add `tonghaoch/mc-automation-nodes`.
 2. Allow your `odsp-microsoft/odsp-web-codespaces` Codespace in Factory. Use a clean `main` with ODSP-Web dependencies installed, including `tools/x-killer` and `ts-morph`. The nodes need Linux, `flock`, Git, Node 24.2 or later, and Rush.
 3. Connect VS Code and run **Authenticate Azure DevOps**. Keep the session connected. Sync and Graduate request the Codespace home for `~/ado-auth-helper`. They do not use your desktop Azure CLI login.
 
