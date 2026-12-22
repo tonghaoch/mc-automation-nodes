@@ -1,0 +1,27 @@
+# Review and graduate ODSP-Web KillSwitches
+
+Use the [Factory template](example_workflows/killswitch-graduation.json) to scan the existing `/workspaces/odsp-web` checkout. Only **Sync ODSP-Web** fetches `main`. The Agent reads `candidates.json` without a second checkout.
+
+## Prepare the Codespace
+
+1. Give the OdFactory GitHub App read access to this private repository. Add `michaelchen_microsoft/mc-odsp-automation-nodes` in **Workflows > Settings > Node Packs**.
+2. Allow your `odsp-microsoft/odsp-web-codespaces` Codespace in Factory. Use a clean `main` with ODSP-Web dependencies installed, including `tools/x-killer` and `ts-morph`. The nodes need Linux, `flock`, Git, Node 24.2 or later, and Rush.
+3. Connect VS Code and run **Authenticate Azure DevOps**. Keep the session connected. Sync and Graduate request the Codespace home for `~/ado-auth-helper`. They do not use your desktop Azure CLI login.
+
+## Run the template
+
+1. Open `killswitch-graduation` from this pack. Set **Detect by alias** to the Microsoft alias to review. Leave **Publish ADO draft after approval** off for the first run.
+2. Start the workflow. Sync fast-forwards `main` only. Do not edit the checkout or run other builds during the workflow.
+3. At **Approval**, check the SHA and every GUID against the scan. The detector looks for named TypeScript wrappers around `KillSwitch.isActivated` with a literal GUID and direct `alias:` attribution. It does not prove ownership or rollout status. Check each switch independently before approval.
+4. To scan only, cancel at **Approval**. Cancel if the scan is empty or any target is uncertain. Approval applies to the entire list. Notes do not change it.
+5. To run X-Killer, approve the list. Graduate repeats the scan at the same SHA, runs X-Killer by project, and checks the diff, builds, and tests. Review the patch and validation results.
+
+With publication off, the edits remain uncommitted on `ks-preview/<run-id>`. Preserve them before returning to clean `main` for another run.
+
+To publish, turn on **Publish ADO draft after approval** before starting a new run. Approval then also authorizes a commit, a push to `user/<alias>/graduate-ks-<run-id>`, and an Azure DevOps draft PR targeting `main`. Graduate checks the draft and its head before returning to `main`. It never merges the PR or changes rollout settings.
+
+If a step fails, inspect the checkout first. If a push or draft request might have reached Azure DevOps, check the remote branch and PR before retrying. The workflow does not discard changes or retry publication.
+
+## Maintain the pack
+
+Run `npm ci`, `npm run build`, and `npm test` from the pack root. Factory copies each node folder separately. Edit `workspace.mjs` in `nodes/sync-odsp-web` and `scan.mjs` in `nodes/detect-killswitches`. Commit the copies that the build updates. Tests use local Git repositories and simulate Rush and Azure DevOps.

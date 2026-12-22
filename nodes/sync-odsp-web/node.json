@@ -1,0 +1,23 @@
+{
+  "name": "McSyncOdspWeb",
+  "display_name": "Sync ODSP-Web",
+  "description": "Fast-forward clean main in the existing ODSP-Web Codespace checkout.",
+  "category": "ODSP/Web",
+  "python_module": "custom_nodes.mc_odsp_automation_nodes",
+  "output_node": false,
+  "inputs": {
+    "codespace": { "name": "codespace", "type": "CODESPACE" },
+    "branch": { "name": "branch", "type": "COMBO", "options": ["main"], "default": "main" }
+  },
+  "outputs": [
+    { "index": 0, "name": "workspace", "type": "*", "is_list": false },
+    { "index": 1, "name": "sha", "type": "STRING", "is_list": false },
+    { "index": 2, "name": "branch", "type": "STRING", "is_list": false }
+  ],
+  "hidden": {
+    "factory": {
+      "kind": "program", "effects": "writes", "minutes": 30, "signIns": ["azure-cli"],
+      "command": ["flock", "-n", "-E", "75", "/workspaces/odsp-web/.git", "node", "main.mjs"]
+    }
+  }
+}

@@ -1,0 +1,109 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+
+export const repository = 'onedrive/ODSP-Web/odsp-web';
+const root = '/workspaces/odsp-web';
+const canonical = [
+  'https://dev.azure.com/onedrive/ODSP-Web/_git/odsp-web',
+  'https://onedrive.visualstudio.com/ODSP-Web/_git/odsp-web'
+];
+const fetchUrls = [...canonical, 'https://onedrive.visualstudio.com/ODSP-Web/_git/_optimized/odsp-web'];
+
+export function requireThat(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+export function adoToken() {
+  const home = process.env.HOME;
+  requireThat(home && isAbsolute(home), 'The Codespace home is unavailable.');
+  const result = spawnSync(join(home, 'ado-auth-helper'), ['get-access-token'], {
+    cwd: home, encoding: 'utf8', timeout: 65_000, maxBuffer: 64 * 1024, stdio: ['ignore', 'pipe', 'pipe']
+  });
+  const token = result.stdout?.trim();
+  requireThat(result.status === 0 && token && /^[A-Za-z0-9._~-]+$/.test(token),
+    'Codespace ADO sign-in unavailable. Connect VS Code and run Authenticate Azure DevOps.');
+  return token;
+}
+
+export function command(cwd, executable, args, { allowEmpty = false, label = executable, url, token } = {}) {
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', GIT_OPTIONAL_LOCKS: '0',
+    ADO_AUTH_SOURCE: 'adoHelper', CI: 'true', NO_COLOR: '1' };
+  if (executable === 'git') {
+    const flags = ['-c', 'credential.helper=', '-c', 'http.followRedirects=false', '-c', 'http.sslVerify=true'];
+    if (url) {
+      requireThat(fetchUrls.includes(url), 'Unexpected ODSP-Web destination.');
+      env.MC_ADO_HEADER = `Authorization: Bearer ${token ?? adoToken()}`;
+      flags.push(`--config-env=http.${url}.extraHeader=MC_ADO_HEADER`);
+      if (args[0] === 'merge') env.GIT_NO_LAZY_FETCH = '0';
+    }
+    args = [...flags, ...args];
+  }
+  const result = spawnSync(executable, args, {
+    cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], env
+  });
+  if (result.error) throw new Error(`${label}: ${result.error.code}`);
+  if (allowEmpty && result.status === 1 && !result.stdout && !result.stderr) return '';
+  if (result.status !== 0) {
+    const reason = /authentication failed|could not read Username|TF401019|unauthorized/i.test(result.stderr)
+      ? ' Check the Codespace Azure DevOps sign-in and repository access.' : '';
+    throw new Error(`${label} failed (${result.signal ?? result.status}).${reason}`);
+  }
+  return executable === 'rush' ? `${result.stdout}\n${result.stderr}` : result.stdout;
+}
+
+export function checkout(dir, codespace, runId, execute = command) {
+  requireThat(codespace?.repository === 'odsp-microsoft/odsp-web-codespaces' && codespace.name &&
+    /^[a-zA-Z0-9-]+$/.test(runId ?? ''), 'Expected Load Codespace and a Factory run ID.');
+  const git = (...args) => execute(dir, 'git', args, { label: `git ${args[0]}`, allowEmpty: args[0] === 'grep' });
+  const head = () => git('rev-parse', '--verify', 'HEAD').trim();
+  const branch = () => git('symbolic-ref', '--short', 'HEAD').trim();
+  function verifyRepo() {
+    requireThat(realpathSync(dir) === dir && realpathSync(join(dir, '.git')) === join(dir, '.git') &&
+      realpathSync(git('rev-parse', '--show-toplevel').trim()) === dir, 'Expected the primary ODSP-Web checkout.');
+    const fetchUrl = git('remote', 'get-url', '--all', 'origin').trim();
+    const pushUrl = git('remote', 'get-url', '--push', '--all', 'origin').trim();
+    requireThat(fetchUrls.includes(fetchUrl) && canonical.includes(pushUrl), 'Unexpected ODSP-Web origin.');
+    const keys = git('config', '--local', '--name-only', '--list').split('\n');
+    requireThat(!keys.some(key => /^(?:http\.|url\.|remote\.origin\.(?:mirror|receivepack|uploadpack)|push\.pushoption)/i.test(key)),
+      'Review local Git transport overrides before running.');
+    for (const marker of ['MERGE_HEAD', 'REVERT_HEAD', 'CHERRY_PICK_HEAD', 'rebase-apply', 'rebase-merge', 'sequencer', 'BISECT_LOG']) {
+      requireThat(!existsSync(join(dir, '.git', marker)), `Finish the Git operation (${marker}) first.`);
+    }
+    return { fetchUrl, pushUrl };
+  }
+  function authenticatedGit(args, token) {
+    const { fetchUrl, pushUrl } = verifyRepo();
+    const url = args[0] === 'push' ? pushUrl : fetchUrl;
+    return execute(dir, 'git', args, { label: `git ${args[0]}`, url, token });
+  }
+  function clean(expectedBranch, expectedSha) {
+    verifyRepo();
+    requireThat(branch() === expectedBranch && head() === expectedSha, 'Branch or SHA changed. Stop and review the checkout.');
+    requireThat(!git('status', '--porcelain=v1', '--untracked-files=all'), 'Checkout is not clean. Preserve your work before retrying.');
+  }
+  function workspace() {
+    const sha = head();
+    clean('main', sha);
+    requireThat(/^[a-f0-9]{40}$/.test(sha) && sha === git('rev-parse', 'refs/remotes/origin/main').trim(),
+      'main and origin/main differ. Sync first.');
+    return { repository, codespace: codespace.name, runId, branch: 'main', sha };
+  }
+  function verify(expected) {
+    requireThat(isDeepStrictEqual(workspace(), expected), 'Workspace or SHA changed. Run a fresh scan.');
+  }
+  return { dir, git, authenticatedGit, head, branch, clean, workspace, verify, verifyRepo, runId };
+}
+
+export async function runNode(action) {
+  try {
+    const inputs = JSON.parse(readFileSync(process.env.WF_INPUTS, 'utf8'));
+    const repo = checkout(root, inputs.codespace, process.env.FACTORY_RUN_ID);
+    const outputs = await action(repo, inputs);
+    writeFileSync(process.env.WF_OUTPUTS, JSON.stringify(outputs));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}
