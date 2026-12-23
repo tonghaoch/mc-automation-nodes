@@ -1,0 +1,48 @@
+# Troubleshoot a run
+
+Open **Job History**. Find the first failed node, not a skipped preview. Record the exact error, node type, release, time, and last successful step privately. Check the actual report even when the run says **Done**. An explanation of a failed search is not a scan with zero matches.
+
+## The graph does not load
+
+- If the pack is missing, check the signed-in account's access and **Settings > Node Packs**. Repository visibility and installation in a particular account are separate checks.
+- If a node shows `UNKNOWN`, refresh the page after adding the pack. Reopen the saved graph. Check the release tag and the node's `properties.aux_id` and `properties.ver` before editing any placeholder.
+- If the skill is missing, check its full repository path. Changing the three program references alone does not change **Load Skill**.
+
+## The Codespace loads but the first job fails
+
+Check whether the job actually started. Selecting a machine is not evidence that a command ran. If a runtime cache check fails before dispatch, record the failure for the service operator. Do not change the checkout's permissions or remove Sync. That cannot fix a check that precedes the program.
+
+To isolate a failure, compare with a previously working read-only job on the same service and machine. Use the exact old graph, not a reconstruction. Compare the first error and the last completed step. The same pre-dispatch failure without a custom node rules out that node as a prerequisite for the error. It does not prove the pack works end to end.
+
+## Sync, sign-in, or detection fails
+
+| Symptom | Next check |
+| --- | --- |
+| Azure DevOps sign-in unavailable | Reconnect VS Code to the selected Codespace. Run **Authenticate Azure DevOps** there. Do not copy desktop credentials into the workflow. |
+| Unexpected origin or Git transport overrides | Verify the checkout belongs to the intended project. Compare the configuration with the [repository checks](../nodes/sync-odsp-web/workspace.mjs). Do not rewrite a remote just to pass a check. |
+| Busy lock, dirty tree, or wrong branch | Identify the active operation or prior preview. Wait for the owner or preserve the existing work. Do not delete locks or discard changes. |
+| Local `main` ahead or diverged | Compare local and remote history. Resolve ownership of unpublished commits before another run. Sync never force-resets `main`. |
+| Missing `ts-morph` or Rush | Verify dependencies in the product checkout. Installing this pack's development dependencies elsewhere does not prepare the Codespace. |
+| Empty or ambiguous scan | Check the alias and [supported patterns](workflow.md). Cancel at approval. Review unsupported forms separately. |
+| Stale approval or changed SHA | Stop. Reconcile workspace changes, then start a fresh scan and review it again. |
+
+## X-Killer, validation, or publication fails
+
+Inspect the checkout before changing anything:
+
+```sh
+cd /workspaces/odsp-web || exit 1
+git status --short --branch
+git rev-parse HEAD
+git diff --stat
+git diff --cached --stat
+git branch --list 'ks-preview/*' 'user/*/graduate-ks-*'
+```
+
+1. Check which branch the run created. Preserve staged and unstaged changes. A failed run does not promise a clean checkout.
+2. Compare the reported GUIDs, approved paths, and actual diff. A successful process exit alone does not prove that X-Killer saved every edit.
+3. Check the first failing build, lint, or test command. A missing test phase or no passing count is not a pass. Do not rerun the transformation on top of an existing patch.
+4. If a push or draft request may have reached Azure DevOps, look up the exact source branch and PR before retrying. Match the remote head with the local commit and the PR target with `main`. Check Draft and auto-complete separately.
+5. If the PR exists, inspect it instead of creating another. If only the branch exists, reconcile that branch with the intended change. If the outcome is unknown, stop and ask the owner. A new run ID is not a retry of the same publication.
+
+Keep raw logs, source evidence, and patch files in approved private storage. Share only the minimum diagnostic details with the service owner.

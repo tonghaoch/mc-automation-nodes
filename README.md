@@ -2,6 +2,12 @@
 
 Use the [Factory template](example_workflows/killswitch-graduation.json) to scan the existing `/workspaces/odsp-web` checkout. Only **Sync ODSP-Web** fetches `main`. The Agent reads `candidates.json` without a second checkout.
 
+**Moving to another computer?** [Resume your saved workflow](docs/handoff.md). For a scan only, cancel at **Approve the exact scan**. Turning off Draft still allows local edits after approval.
+
+- [See how the graph handles evidence and approval](docs/workflow.md).
+- [Troubleshoot a failed run or an unconfirmed draft](docs/troubleshooting.md).
+- [Test the pack and upgrade a release](docs/maintenance.md).
+
 ## Prepare the Codespace
 
 1. In **Workflows > Settings > Node Packs**, add `tonghaoch/mc-automation-nodes`.
