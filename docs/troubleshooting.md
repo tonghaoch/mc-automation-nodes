@@ -39,6 +39,8 @@ Use the exact `stash_sha` or matching full hash, not a moving `stash@{0}`. On th
 
 ## X-Killer, validation, or publication fails
 
+If the staged and working-tree patches differ after X-Killer, inspect both `git diff --cached` and `git diff` before touching the index. Partial staging, including formatting applied only to the working tree, is not automatically undone. Later repair and validation steps still require an empty index. Preserve any edits from older runs before starting a fresh scan.
+
 An initial X-Killer error stops before repair. An affected project's failing check can instead appear in `failures` inside the next `ks-context.json`. Follow the `patchHash` and round, not just the node title. A completed diagnostic node is not a passing validation.
 
 If the context is too large, select a smaller target set in a fresh scan. On an invalid or stale Agent reply, inspect the last program context and the reply together. The repair file must contain exact, unique text replacements or scoped deletes, not commands. If three rounds leave unresolved checks or findings, inspect the last context and the retained branch. Do not rerun X-Killer on the patch or publish it as verified.

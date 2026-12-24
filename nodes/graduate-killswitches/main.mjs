@@ -1,7 +1,7 @@
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { command, requireThat, runNode } from './workspace.mjs';
 import { scan } from './scan.mjs';
-import { digest, handoff, inspect, projectsAt } from './patch.mjs';
+import { digest, handoff, inspectXKiller, projectsAt } from './patch.mjs';
 import { publisher } from './publish.mjs';
 
 export async function executeGraduation(repo, inputs, dir = process.env.TMPDIR, exec = command, ado) {
@@ -37,8 +37,7 @@ export async function executeGraduation(repo, inputs, dir = process.env.TMPDIR, 
       requireThat(isDeepStrictEqual(reported.sort(), ids.sort()), `X-Killer did not confirm every approved GUID for ${project}.`);
     }
     const state = { approved, branch, createPr, ownerId: publish?.id ?? null, commands, phase: 'diagnose', round: 1, history: [] };
-    const patch = inspect(repo, state);
-    requireThat(patch.paths.every(path => /\.tsx?$/.test(path)), 'Unexpected non-TypeScript X-Killer change.');
+    const patch = inspectXKiller(repo, state);
     state.scope = [...patch.projects.values()];
     state.patchHash = digest(patch.text);
     return handoff(state, dir, `X-Killer removed ${targets.length} approved switch(es). Validation pending.`);

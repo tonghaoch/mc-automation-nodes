@@ -42,7 +42,9 @@ function fixture(t, failure) {
   writeFileSync(join(origin, 'editor/src/legacy.scss'), '.legacy { color: red; }\n');
   writeFileSync(join(origin, 'editor/src/Switches.test.ts'), 'it("old mode", () => expect(first()).toBe(true));\n');
   writeFileSync(join(origin, 'editor/package.json'), JSON.stringify({ name: '@example/editor', scripts: { '_phase:test': 'unit', lint: 'lint' } }));
-  writeFileSync(join(origin, 'rush.json'), '{"projects":[{"projectFolder":"editor","packageName":"@example/editor"},]}');
+  mkdirSync(join(origin, 'other'));
+  writeFileSync(join(origin, 'other/Unrelated.ts'), 'export const untouched = true;\n');
+  writeFileSync(join(origin, 'rush.json'), '{"projects":[{"projectFolder":"editor","packageName":"@example/editor"},{"projectFolder":"other","packageName":"@example/other"},]}');
   git(origin, 'add', '.');
   git(origin, 'commit', '-m', 'Add wrappers');
   const calls = [];
@@ -101,11 +103,51 @@ function fixture(t, failure) {
     if (args[0] === 'ks-killer') {
       assert.deepEqual(args, ['ks-killer', '--id', ids.join(','), '-p', '@example/editor']);
       write(file, source.slice(source.indexOf('export function other')));
+      if (failure !== 'no staging') repo.git('add', '.');
       return ids.map(id => `Test-GridKillSwitch -KillSwitchId "${id}" -Global`).join('\n');
     }
     return 'Tests:  2 passed, 2 total';
   };
   return { repo, inputs, calls, execute, base, write, ado };
+}
+
+test('X-Killer staging becomes the identical unstaged patch, but later staging still stops validation', async t => {
+  const { repo, inputs, base, execute } = fixture(t);
+  let staged;
+  const { context } = await executeGraduation(repo, inputs, base, (...args) => {
+    const result = execute(...args);
+    if (args[2][0] === 'ks-killer') staged = repo.git('diff', '--cached', 'HEAD');
+    return result;
+  });
+  assert.match(staged, /-export function first/);
+  assert.equal(repo.git('diff', '--cached', 'HEAD'), '');
+  assert.equal(repo.git('diff', 'HEAD'), staged);
+  repo.git('add', file);
+  assert.throws(() => advance(repo, { context, step: 'diagnose' }, base, execute), /Unexpected staged changes/);
+  assert.equal(repo.git('diff', '--cached', 'HEAD'), staged);
+});
+
+for (const [scenario, expected] of [['mixed', /staged.*differ/i], ['outside', /out-of-scope/i], ['non-TS', /non-TypeScript/]]) {
+  test(`leave the index and files intact for ${scenario} X-Killer output`, async t => {
+    const { repo, inputs, base, execute, write, calls } = fixture(t);
+    let index, worktree;
+    await assert.rejects(executeGraduation(repo, inputs, base, (...args) => {
+      const result = execute(...args);
+      if (args[2][0] === 'ks-killer') {
+        if (scenario === 'mixed') write(file, 'manual edit\n');
+        else {
+          write(scenario === 'outside' ? 'other/Unrelated.ts' : 'editor/src/legacy.scss', 'unrelated\n');
+          repo.git('add', '.');
+        }
+        index = repo.git('diff', '--cached', 'HEAD');
+        worktree = repo.git('diff', 'HEAD');
+      }
+      return result;
+    }), expected);
+    assert.equal(repo.git('diff', '--cached', 'HEAD'), index);
+    assert.equal(repo.git('diff', 'HEAD'), worktree);
+    assert.ok(!calls.some(([cmd]) => cmd === 'restore'));
+  });
 }
 
 const read = file => JSON.parse(readFileSync(file.path, 'utf8'));
@@ -227,7 +269,10 @@ test('whitespace failures are repairable before final checks and a mistaken dele
   const style = 'editor/src/legacy.scss';
   const result = await graduate(repo, inputs, base, (cwd, exe, args) => {
     const output = execute(cwd, exe, args);
-    if (args[0] === 'ks-killer') write(file, readFileSync(join(repo.dir, file), 'utf8').trimEnd() + '  \n');
+    if (args[0] === 'ks-killer') {
+      write(file, readFileSync(join(repo.dir, file), 'utf8').trimEnd() + '  \n');
+      repo.git('add', file);
+    }
     return output;
   }, null, (state, step, round) => {
     if (step === 'apply' && round === 1) {
@@ -387,12 +432,13 @@ test('Sync refuses to overwrite ignored files when switching and keeps the backu
 });
 
 test('one fast-forward, direct argument and inline attribution, approval, local patch only', async t => {
-  const { repo, inputs, calls, execute, base } = fixture(t);
+  const { repo, inputs, calls, execute, base } = fixture(t, 'no staging');
   assert.deepEqual(inputs.candidates.targets.map(t => [t.name, t.line]), [['first', 2], ['second', 3]]);
   const result = await graduate(repo, inputs, base, execute);
   assert.equal(result.pr_url, '');
   assert.match(readFileSync(result.patch.path, 'utf8'), /-export function first/);
   assert.equal(calls.filter(([cmd]) => cmd === 'fetch').length, 1);
+  assert.ok(!calls.some(([cmd]) => cmd === 'restore'));
   assert.equal(calls.some(([cmd]) => ['push', 'GET', 'POST', 'pull'].includes(cmd)), false);
   assert.equal(repo.branch(), 'ks-preview/run-1');
 });
@@ -463,8 +509,12 @@ for (const failure of ['skipped GUID', 'failed tests', 'zero tests', 'unapproved
       if (args[0] === 'ks-killer' && failure === 'incomplete save') return 'Graduated 2 KS successfully.\nError: could not save';
       if (args[0] === 'ks-killer' && failure === 'skipped GUID') write(file, source.replace(/^export function first.*$/m, ''));
       if (args[0] === 'ks-killer' && failure === 'unapproved removal') write(file, '');
+      if (args[0] === 'ks-killer') repo.git('add', file);
       return result;
     }, ado), /incomplete removal|test failed|passing test count|Unexpected GUID|did not confirm/);
+    if (['skipped GUID', 'unapproved removal', 'incomplete save'].includes(failure)) {
+      assert.equal(repo.git('diff', '--cached', '--name-only').trim(), file);
+    }
     assert.equal(calls.some(args => args[0] === 'push' || args.includes('POST')), false);
   });
 }
@@ -509,7 +559,7 @@ function checkTemplate(template) {
   assert.ok(Buffer.byteLength(JSON.stringify(graph)) <= 65536);
   for (const n of graph.nodes.filter(n => n.properties.aux_id)) {
     assert.equal(n.properties.aux_id, 'tonghaoch/mc-automation-nodes');
-    assert.equal(n.properties.ver, 'v0.0.4');
+    assert.equal(n.properties.ver, 'v0.0.5');
     assert.deepEqual(sourceOf(n.id, 'codespace'), ['FactoryLoadCodespace', 'CODESPACE']);
   }
   const syncDefinition = JSON.parse(readFileSync('nodes/sync-odsp-web/node.json'));

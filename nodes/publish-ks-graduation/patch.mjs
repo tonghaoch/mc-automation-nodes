@@ -46,7 +46,7 @@ export function checkGuids(path, before, after, approved = new Set()) {
   return removed;
 }
 
-export function currentDiff(repo, state) {
+function workspaceDiff(repo, state) {
   const { workspace } = state.approved;
   requireThat(workspace.runId === repo.runId && workspace.codespace === repo.codespace &&
     workspace.repository === repository && workspace.branch === 'main' && /^[a-f0-9]{40}$/.test(workspace.sha),
@@ -57,15 +57,42 @@ export function currentDiff(repo, state) {
   repo.verifyRepo();
   requireThat(repo.branch() === state.branch && repo.head() === workspace.sha, 'Branch or HEAD moved during graduation.');
   requireThat(!repo.git('ls-files', '--others', '--exclude-standard', '-z'), 'Unexpected untracked files.');
-  requireThat(!repo.git('diff', '--cached', '--name-only', workspace.sha), 'Unexpected staged changes.');
   const text = repo.git('diff', ...flags, workspace.sha);
   requireThat(text && Buffer.byteLength(text) <= contextLimit, 'Expected a bounded, nonempty graduation patch.');
   return text;
 }
 
+export function currentDiff(repo, state) {
+  const text = workspaceDiff(repo, state);
+  requireThat(!repo.git('diff', '--cached', '--name-only', state.approved.workspace.sha), 'Unexpected staged changes.');
+  return text;
+}
+
 export function inspect(repo, state) {
+  return inspectDiff(repo, state, currentDiff(repo, state));
+}
+
+export function inspectXKiller(repo, state) {
+  const { sha } = state.approved.workspace;
+  const text = workspaceDiff(repo, state);
+  const index = () => repo.git('diff', '--cached', ...flags, sha);
+  const staged = index();
+  requireThat(!staged || staged === text, 'Staged and working-tree changes differ after X-Killer. Index left intact.');
+  const patch = inspectDiff(repo, state, text);
+  requireThat(patch.paths.every(path => /\.tsx?$/.test(path)), 'Unexpected non-TypeScript X-Killer change.');
+  if (staged) {
+    const approvedProjects = new Set(state.approved.targets.map(t => patch.projectOf(t.path).projectFolder));
+    requireThat([...patch.projects.values()].every(folder => approvedProjects.has(folder)), 'Out-of-scope staged X-Killer project.');
+    // X-Killer runs git add . before Prettier. Only undo its exact, verified staging.
+    requireThat(workspaceDiff(repo, state) === text && index() === text, 'X-Killer patch changed before unstaging.');
+    repo.git('restore', '--staged', `--source=${sha}`, '--', ...patch.paths);
+  }
+  requireThat(currentDiff(repo, state) === text, 'X-Killer patch changed during inspection.');
+  return patch;
+}
+
+function inspectDiff(repo, state, text) {
   const { workspace: { sha }, targets } = state.approved;
-  const text = currentDiff(repo, state);
   const paths = repo.git('diff', '--name-only', '--no-renames', '-z', sha).split('\0').filter(Boolean);
   requireThat(paths.length && !repo.git('diff', '--diff-filter=ACRTUXB', '--name-only', sha) &&
     !/^(?:old mode |new mode |GIT binary patch|deleted file mode 120000)/m.test(text),
