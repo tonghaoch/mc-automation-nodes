@@ -1,0 +1,24 @@
+{
+  "name": "McCheckKsGraduation",
+  "display_name": "Check KillSwitch Graduation",
+  "description": "Collect diagnostics, apply scoped edits, record independent findings or verify the reviewed patch.",
+  "category": "ODSP/Web",
+  "python_module": "custom_nodes.mc_odsp_automation_nodes",
+  "output_node": false,
+  "inputs": {
+    "codespace": { "name": "codespace", "type": "CODESPACE" },
+    "context": { "name": "context", "type": "FILE" },
+    "step": { "name": "step", "type": "COMBO", "options": ["diagnose", "apply", "review", "final"], "default": "diagnose" },
+    "response": { "name": "response", "type": "FILE", "isOptional": true }
+  },
+  "outputs": [
+    { "index": 0, "name": "context", "type": "FILE", "is_list": false },
+    { "index": 1, "name": "summary", "type": "STRING", "is_list": false }
+  ],
+  "hidden": {
+    "factory": {
+      "kind": "program", "effects": "writes", "minutes": 180, "signIns": ["azure-cli"],
+      "command": ["flock", "-n", "-E", "75", "/workspaces/odsp-web/.git", "node", "main.mjs"]
+    }
+  }
+}

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
+import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 
 export const repository = 'onedrive/ODSP-Web/odsp-web';
 const root = '/workspaces/odsp-web';
@@ -27,7 +27,21 @@ export function adoToken() {
   return token;
 }
 
-export function command(cwd, executable, args, { allowEmpty = false, label = executable, url, token, capture = true } = {}) {
+function checkDiagnostic(output) {
+  const text = stripVTControlCharacters(output);
+  const lines = [];
+  for (const raw of text.split(/\r?\n/)) {
+    if (!/^\s*(?:Expected|Received):/i.test(raw) &&
+        /ERR_PNPM_|another Rush|shrinkwrap-deps\.json|(?:error|failed|fatal).*(?:EAI_AGAIN|ECONN|ENOTFOUND|ETIMEDOUT|ENOSPC|EACCES|HTTP (401|403))|^HTTP (401|403)/i.test(raw)) return;
+    if (lines.length === 30 || !/error|failed|FAIL |\.tsx?\b|\.s?css\b|Expected:|Received:|● |whitespace|blank line at EOF/i.test(raw)) continue;
+    if (/authorization|password|secret|credential|bearer|_auth|token\s*[:=]/i.test(raw)) continue;
+    const line = raw.replace(/https?:\/\/\S+/gi, '[url]').replace(/[A-Za-z0-9+_-]{60,}/g, '[redacted]');
+    lines.push(line.slice(0, 400));
+  }
+  return lines.join('\n') || 'Command exited nonzero with no safe diagnostic lines. Do not guess the cause.';
+}
+
+export function command(cwd, executable, args, { allowEmpty = false, label = executable, url, token, capture = true, diagnostics = false } = {}) {
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', GIT_OPTIONAL_LOCKS: '0',
     ADO_AUTH_SOURCE: 'adoHelper', CI: 'true', NO_COLOR: '1' };
   if (executable === 'git') {
@@ -48,7 +62,9 @@ export function command(cwd, executable, args, { allowEmpty = false, label = exe
   if (result.status !== 0) {
     const reason = /authentication failed|could not read Username|TF401019|unauthorized/i.test(result.stderr ?? '')
       ? ' Check the Codespace Azure DevOps sign-in and repository access.' : '';
-    throw new Error(`${label} failed (${result.signal ?? result.status}).${reason}`);
+    const error = new Error(`${label} failed (${result.signal ?? result.status}).${reason}`);
+    if (diagnostics && capture && !result.signal && !reason) error.diagnostic = checkDiagnostic(`${result.stdout}\n${result.stderr}`);
+    throw error;
   }
   if (!capture) return;
   return executable === 'rush' ? `${result.stdout}\n${result.stderr}` : result.stdout;
@@ -57,7 +73,8 @@ export function command(cwd, executable, args, { allowEmpty = false, label = exe
 export function checkout(dir, codespace, runId, execute = command) {
   requireThat(codespace?.repository === 'odsp-microsoft/odsp-web-codespaces' && codespace.name &&
     /^[a-zA-Z0-9-]+$/.test(runId ?? ''), 'Expected Load Codespace and a Factory run ID.');
-  const git = (...args) => execute(dir, 'git', args, { label: `git ${args[0]}`, allowEmpty: args[0] === 'grep' });
+  const git = (...args) => execute(dir, 'git', args, { label: `git ${args[0]}`, allowEmpty: args[0] === 'grep',
+    diagnostics: args[0] === 'diff' && args[1] === '--check' });
   const head = () => git('rev-parse', '--verify', 'HEAD').trim();
   const branch = () => git('branch', '--show-current').trim();
   function verifyRepo() {
@@ -95,7 +112,7 @@ export function checkout(dir, codespace, runId, execute = command) {
   function verify(expected) {
     requireThat(isDeepStrictEqual(workspace(), expected), 'Workspace or SHA changed. Run a fresh scan.');
   }
-  return { dir, git, authenticatedGit, head, branch, isDirty, clean, workspace, verify, verifyRepo, runId };
+  return { dir, git, authenticatedGit, head, branch, isDirty, clean, workspace, verify, verifyRepo, runId, codespace: codespace.name };
 }
 
 export async function runNode(action) {

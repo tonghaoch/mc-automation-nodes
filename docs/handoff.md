@@ -5,8 +5,8 @@ Start with the saved workflow in Factory. A clone gives you the pack source and 
 ## Reconnect to the same workspace
 
 1. Sign in to the same Factory instance with the account that owns the workflow. Open **Workflows** and find the saved graph. Check **Job History** for an active run or a pending approval before starting another.
-2. In **Settings > Node Packs**, check for `tonghaoch/mc-automation-nodes`. Add it only if missing. Look for `killswitch-graduation` in **Templates** and `tonghaoch/mc-automation-nodes/skills/ks-analysis` in **Load Skill**.
-3. Inspect the four custom nodes. Both [the reference graph](../example_workflows/killswitch-graduation.json) and [the inline variant](../example_workflows/killswitch-graduation-inline.json) use `v0.0.3`. Compare the release and source with the version you intend to run. Review any unexpected change before granting workspace access.
+2. In **Settings > Node Packs**, check for `tonghaoch/mc-automation-nodes`. Add it only if missing. Look for `killswitch-graduation` in **Templates** and `tonghaoch/mc-automation-nodes/ks-analysis` in **Load Skill**.
+3. Inspect the six custom node types. Both [the reference graph](../example_workflows/killswitch-graduation.json) and [the inline variant](../example_workflows/killswitch-graduation-inline.json) use `v0.0.4`. Import the new graph instead of changing version strings on the older single-step graduation node. Review any unexpected change before granting workspace access.
 4. In **Settings > Codespaces**, confirm the intended `odsp-microsoft/odsp-web-codespaces` instance is allowed. Check its actual name, especially if you have more than one. The template does not create a Codespace or select one by display name.
 5. Reconnect VS Code to that Codespace. Run **Authenticate Azure DevOps** and keep the session connected. A desktop Azure CLI login does not sign the pack in. Never put a token in a widget, prompt, graph, or Git remote.
 
@@ -48,6 +48,6 @@ For a later draft, start a fresh run with the switch on and review the new scan.
 
 ## Verify the result
 
-For a patch, compare **Validation results** with **Review patch**. Preserve the uncommitted edits before reusing the checkout. For a draft, open the URL in **Draft URL or local branch**. Verify the source branch, exact commit, target `main`, Draft state, and disabled auto-complete. Review the actual diff. Do not mark it ready or merge as part of this workflow.
+For a patch, compare **Validation results** with **Review patch** and **Verification and cleanup evidence**. Inspect each repair and the independent review, particularly removed tests and shared resources. Preserve the uncommitted edits before reusing the checkout. For a draft, open the URL in **Draft URL or local branch**. Verify the source branch, exact commit, target `main`, Draft state, and disabled auto-complete. Review the actual diff. Do not mark it ready or merge as part of this workflow.
 
 If any outcome is unclear, [inspect the failed stage](troubleshooting.md) before retrying. Record the run ID, release, Codespace, base SHA, and branch in a private handoff. Keep evidence, patches, and account details out of this public repository.

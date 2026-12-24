@@ -1,6 +1,6 @@
 {
   "id": "d054baae-a6db-4d25-92ee-33a343e04c10",
-  "revision": 3, "version": 0.4, "last_node_id": 14, "last_link_id": 20,
+  "revision": 4, "version": 0.4, "last_node_id": 32, "last_link_id": 69,
   "nodes": [
     {
       "id": 1, "type": "FactoryLoadCodespace", "title": "Load ODSP-Web Codespace",
@@ -11,13 +11,13 @@
         { "name": "configuration", "type": "STRING", "link": null, "widget": { "name": "configuration" } },
         { "name": "machine", "type": "STRING", "link": null, "widget": { "name": "machine" } }
       ],
-      "outputs": [{ "name": "CODESPACE", "type": "CODESPACE", "links": [1, 2, 6, 11, 19] }],
+      "outputs": [{ "name": "CODESPACE", "type": "CODESPACE", "links": [1,2,6,11,19,21,23,26,29,32,35,38,41,44,47,50,53,56,59,61] }],
       "widgets_values": ["odsp-microsoft/odsp-web-codespaces", "", ""]
     },
     {
       "id": 2, "type": "McSyncOdspWeb", "title": "Sync existing main",
       "pos": [10, 120], "size": [320, 245], "order": 1, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.3", "Node name for S&R": "McSyncOdspWeb" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.4", "Node name for S&R": "McSyncOdspWeb" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 1 },
         { "name": "branch", "type": "COMBO", "link": null, "widget": { "name": "branch" } },
@@ -35,7 +35,7 @@
     {
       "id": 14, "type": "McPrepareOdspWebDependencies", "title": "Prepare ODSP-Web Dependencies",
       "pos": [360, 120], "size": [340, 150], "order": 2, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.3", "Node name for S&R": "McPrepareOdspWebDependencies" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.4", "Node name for S&R": "McPrepareOdspWebDependencies" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 19 },
         { "name": "workspace", "type": "*", "link": 3 }
@@ -46,14 +46,14 @@
     {
       "id": 3, "type": "McDetectKillSwitches", "title": "Detect by alias",
       "pos": [770, 120], "size": [300, 170], "order": 3, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.3", "Node name for S&R": "McDetectKillSwitches" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.4", "Node name for S&R": "McDetectKillSwitches" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 2 },
         { "name": "workspace", "type": "*", "link": 20 },
         { "name": "alias", "type": "STRING", "link": null, "widget": { "name": "alias" } }
       ],
       "outputs": [
-        { "name": "candidates", "type": "*", "links": [9, 12] },
+        { "name": "candidates", "type": "*", "links": [9,12,63] },
         { "name": "evidence", "type": "FILE", "links": [4] },
         { "name": "summary", "type": "STRING", "links": [] }
       ],
@@ -68,7 +68,7 @@
         { "name": "skills", "type": "SKILLS", "link": null }
       ],
       "outputs": [{ "name": "SKILLS", "type": "SKILLS", "links": [5] }],
-      "widgets_values": ["tonghaoch/mc-automation-nodes/skills/ks-analysis"]
+      "widgets_values": ["tonghaoch/mc-automation-nodes/ks-analysis"]
     },
     {
       "id": 5, "type": "FactoryAgent", "title": "Review evidence only",
@@ -85,7 +85,7 @@
         { "name": "reasoning_effort", "type": "STRING", "link": null, "widget": { "name": "reasoning_effort" } }
       ],
       "outputs": [
-        { "name": "answer", "type": "STRING", "links": [7, 8] },
+        { "name": "answer", "type": "STRING", "links": [7,8] },
         { "name": "new_files", "type": "FILE", "links": [] }
       ],
       "widgets_values": ["Use ks-analysis to review the supplied JSON file. Report only.", false, "gpt-6.3-astra", "medium"]
@@ -95,14 +95,16 @@
       "pos": [1610, 620], "size": [600, 410], "order": 6, "mode": 0, "flags": {},
       "properties": { "cnr_id": "comfy-core", "Node name for S&R": "PreviewAny" },
       "inputs": [{ "name": "source", "type": "*", "link": 7 }],
-      "outputs": [{ "name": "STRING", "type": "STRING", "links": [] }], "widgets_values": []
+      "outputs": [{ "name": "STRING", "type": "STRING", "links": [] }],
+      "widgets_values": []
     },
     {
       "id": 7, "type": "PrimitiveBoolean", "title": "Publish ADO draft after approval",
       "pos": [1190, -120], "size": [320, 100], "order": 7, "mode": 0, "flags": {},
       "properties": { "cnr_id": "comfy-core", "Node name for S&R": "PrimitiveBoolean" },
       "inputs": [{ "name": "value", "type": "BOOLEAN", "link": null, "widget": { "name": "value" } }],
-      "outputs": [{ "name": "BOOLEAN", "type": "BOOLEAN", "links": [14, 15] }], "widgets_values": [false]
+      "outputs": [{ "name": "BOOLEAN", "type": "BOOLEAN", "links": [14,15,65] }],
+      "widgets_values": [false]
     },
     {
       "id": 8, "type": "StringFormat", "title": "Explain approval scope",
@@ -115,7 +117,7 @@
         { "name": "f_string", "type": "STRING", "link": null, "widget": { "name": "f_string" } }
       ],
       "outputs": [{ "name": "STRING", "type": "STRING", "links": [10] }],
-      "widgets_values": ["Publish draft PR: {a}. Approve X-Killer for ALL targets in the attached scan? True commits, pushes and creates an ADO draft. False leaves local branch edits only. Verify SHA, all GUIDs and rollout readiness independently. Cancel if empty or unsure. Notes cannot change targets.\n\nAdvisory report:\n{b}"]
+      "widgets_values": ["Publish draft PR: {a}. Approve X-Killer for ALL targets in this scan, followed by scoped code, style, resource and test cleanup by repair and review Agents (up to three rounds)? Source snapshots from affected projects and diagnostics will be sent to the Agents. True commits and pushes the verified patch and creates an ADO draft. False leaves local edits. Verify SHA, GUIDs and rollout readiness. Cancel if empty or uncertain. Notes cannot change targets.\n\nAdvisory report:\n{b}"]
     },
     {
       "id": 9, "type": "FactoryApproval", "title": "Approve the exact scan",
@@ -125,13 +127,16 @@
         { "name": "item", "type": "*", "link": 9 },
         { "name": "question", "type": "STRING", "link": 10, "widget": { "name": "question" } }
       ],
-      "outputs": [{ "name": "item", "type": "*", "links": [13] }, { "name": "notes", "type": "STRING", "links": [] }],
+      "outputs": [
+        { "name": "item", "type": "*", "links": [13,64] },
+        { "name": "notes", "type": "STRING", "links": [] }
+      ],
       "widgets_values": [""]
     },
     {
-      "id": 10, "type": "McGraduateKillSwitches", "title": "X-Killer and validation",
+      "id": 10, "type": "McExecuteKillSwitches", "title": "Execute approved X-Killer",
       "pos": [2530, 80], "size": [360, 220], "order": 10, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.3", "Node name for S&R": "McGraduateKillSwitches" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.4", "Node name for S&R": "McExecuteKillSwitches" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 11 },
         { "name": "candidates", "type": "*", "link": 12 },
@@ -139,43 +144,401 @@
         { "name": "create_pr", "type": "BOOLEAN", "link": 15, "widget": { "name": "create_pr" } }
       ],
       "outputs": [
+        { "name": "context", "type": "FILE", "links": [22] },
+        { "name": "summary", "type": "STRING", "links": [] }
+      ],
+      "widgets_values": [false]
+    },
+    {
+      "id": 15, "type": "FactoryLoadSkill", "title": "Cleanup and repair rules",
+      "pos": [2930, -430], "size": [400, 130], "order": 11, "mode": 0, "flags": {},
+      "properties": { "cnr_id": "factory-core", "Node name for S&R": "FactoryLoadSkill" },
+      "inputs": [
+        { "name": "skill", "type": "COMBO", "link": null, "widget": { "name": "skill" } },
+        { "name": "skills", "type": "SKILLS", "link": null }
+      ],
+      "outputs": [{ "name": "SKILLS", "type": "SKILLS", "links": [24,36,48] }],
+      "widgets_values": ["tonghaoch/mc-automation-nodes/ks-cleanup-and-repair"]
+    },
+    {
+      "id": 16, "type": "FactoryLoadSkill", "title": "Independent review rules",
+      "pos": [2930, 640], "size": [400, 130], "order": 12, "mode": 0, "flags": {},
+      "properties": { "cnr_id": "factory-core", "Node name for S&R": "FactoryLoadSkill" },
+      "inputs": [
+        { "name": "skill", "type": "COMBO", "link": null, "widget": { "name": "skill" } },
+        { "name": "skills", "type": "SKILLS", "link": null }
+      ],
+      "outputs": [{ "name": "SKILLS", "type": "SKILLS", "links": [30,42,54] }],
+      "widgets_values": ["tonghaoch/mc-automation-nodes/ks-review"]
+    },
+    {
+      "id": 17, "type": "McCheckKsGraduation", "title": "Collect build, lint and test diagnostics",
+      "pos": [2960, 80], "size": [360, 220], "order": 13, "mode": 0, "flags": {},
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.4", "Node name for S&R": "McCheckKsGraduation" },
+      "inputs": [
+        { "name": "codespace", "type": "CODESPACE", "link": 21 },
+        { "name": "context", "type": "FILE", "link": 22 },
+        { "name": "step", "type": "COMBO", "link": null, "widget": { "name": "step" } },
+        { "name": "response", "type": "FILE", "link": null }
+      ],
+      "outputs": [
+        { "name": "context", "type": "FILE", "links": [25,27] },
+        { "name": "summary", "type": "STRING", "links": [] }
+      ],
+      "widgets_values": ["diagnose"]
+    },
+    {
+      "id": 18, "type": "FactoryAgent", "title": "Cleanup and repair 1",
+      "pos": [3400, -50], "size": [370, 360], "order": 14, "mode": 0, "flags": {},
+      "properties": { "cnr_id": "factory-core", "Node name for S&R": "FactoryAgent" },
+      "inputs": [
+        { "name": "prompt", "type": "STRING", "link": null, "widget": { "name": "prompt" } },
+        { "name": "code", "type": "REPOSITORY,PULL_REQUEST", "link": null },
+        { "name": "files", "type": "FILE", "link": 25 },
+        { "name": "skills", "type": "SKILLS", "link": 24 },
+        { "name": "codespace", "type": "CODESPACE", "link": 23 },
+        { "name": "wait_for_reply", "type": "BOOLEAN", "link": null, "widget": { "name": "wait_for_reply" } },
+        { "name": "model", "type": "STRING", "link": null, "widget": { "name": "model" } },
+        { "name": "reasoning_effort", "type": "STRING", "link": null, "widget": { "name": "reasoning_effort" } }
+      ],
+      "outputs": [
+        { "name": "answer", "type": "STRING", "links": [] },
+        { "name": "new_files", "type": "FILE", "links": [28] }
+      ],
+      "widgets_values": ["Use ks-cleanup-and-repair to return repair.json for the supplied ks-context.json. Follow its id and settled flag. Return exactly one application/json file in new_files. No checkout or publication.", false, "gpt-6.3-astra", "medium"]
+    },
+    {
+      "id": 19, "type": "McCheckKsGraduation", "title": "Apply and validate 1",
+      "pos": [3835, 80], "size": [360, 220], "order": 15, "mode": 0, "flags": {},
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.4", "Node name for S&R": "McCheckKsGraduation" },
+      "inputs": [
+        { "name": "codespace", "type": "CODESPACE", "link": 26 },
+        { "name": "context", "type": "FILE", "link": 27 },
+        { "name": "step", "type": "COMBO", "link": null, "widget": { "name": "step" } },
+        { "name": "response", "type": "FILE", "link": 28 }
+      ],
+      "outputs": [
+        { "name": "context", "type": "FILE", "links": [31,33] },
+        { "name": "summary", "type": "STRING", "links": [] }
+      ],
+      "widgets_values": ["apply"]
+    },
+    {
+      "id": 20, "type": "FactoryAgent", "title": "Independent review 1",
+      "pos": [4250, 275], "size": [370, 360], "order": 16, "mode": 0, "flags": {},
+      "properties": { "cnr_id": "factory-core", "Node name for S&R": "FactoryAgent" },
+      "inputs": [
+        { "name": "prompt", "type": "STRING", "link": null, "widget": { "name": "prompt" } },
+        { "name": "code", "type": "REPOSITORY,PULL_REQUEST", "link": null },
+        { "name": "files", "type": "FILE", "link": 31 },
+        { "name": "skills", "type": "SKILLS", "link": 30 },
+        { "name": "codespace", "type": "CODESPACE", "link": 29 },
+        { "name": "wait_for_reply", "type": "BOOLEAN", "link": null, "widget": { "name": "wait_for_reply" } },
+        { "name": "model", "type": "STRING", "link": null, "widget": { "name": "model" } },
+        { "name": "reasoning_effort", "type": "STRING", "link": null, "widget": { "name": "reasoning_effort" } }
+      ],
+      "outputs": [
+        { "name": "answer", "type": "STRING", "links": [] },
+        { "name": "new_files", "type": "FILE", "links": [34] }
+      ],
+      "widgets_values": ["Use ks-review to return review.json for the supplied ks-context.json. Follow its id and settled flag. Return exactly one application/json file in new_files. No checkout or publication.", false, "gpt-6.3-astra", "medium"]
+    },
+    {
+      "id": 21, "type": "McCheckKsGraduation", "title": "Record findings 1",
+      "pos": [4680, 80], "size": [360, 220], "order": 17, "mode": 0, "flags": {},
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.4", "Node name for S&R": "McCheckKsGraduation" },
+      "inputs": [
+        { "name": "codespace", "type": "CODESPACE", "link": 32 },
+        { "name": "context", "type": "FILE", "link": 33 },
+        { "name": "step", "type": "COMBO", "link": null, "widget": { "name": "step" } },
+        { "name": "response", "type": "FILE", "link": 34 }
+      ],
+      "outputs": [
+        { "name": "context", "type": "FILE", "links": [37,39] },
+        { "name": "summary", "type": "STRING", "links": [] }
+      ],
+      "widgets_values": ["review"]
+    },
+    {
+      "id": 22, "type": "FactoryAgent", "title": "Cleanup and repair 2",
+      "pos": [5100, -50], "size": [370, 360], "order": 18, "mode": 0, "flags": {},
+      "properties": { "cnr_id": "factory-core", "Node name for S&R": "FactoryAgent" },
+      "inputs": [
+        { "name": "prompt", "type": "STRING", "link": null, "widget": { "name": "prompt" } },
+        { "name": "code", "type": "REPOSITORY,PULL_REQUEST", "link": null },
+        { "name": "files", "type": "FILE", "link": 37 },
+        { "name": "skills", "type": "SKILLS", "link": 36 },
+        { "name": "codespace", "type": "CODESPACE", "link": 35 },
+        { "name": "wait_for_reply", "type": "BOOLEAN", "link": null, "widget": { "name": "wait_for_reply" } },
+        { "name": "model", "type": "STRING", "link": null, "widget": { "name": "model" } },
+        { "name": "reasoning_effort", "type": "STRING", "link": null, "widget": { "name": "reasoning_effort" } }
+      ],
+      "outputs": [
+        { "name": "answer", "type": "STRING", "links": [] },
+        { "name": "new_files", "type": "FILE", "links": [40] }
+      ],
+      "widgets_values": ["Use ks-cleanup-and-repair to return repair.json for the supplied ks-context.json. Follow its id and settled flag. Return exactly one application/json file in new_files. No checkout or publication.", false, "gpt-6.3-astra", "medium"]
+    },
+    {
+      "id": 23, "type": "McCheckKsGraduation", "title": "Apply and validate 2",
+      "pos": [5535, 80], "size": [360, 220], "order": 19, "mode": 0, "flags": {},
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.4", "Node name for S&R": "McCheckKsGraduation" },
+      "inputs": [
+        { "name": "codespace", "type": "CODESPACE", "link": 38 },
+        { "name": "context", "type": "FILE", "link": 39 },
+        { "name": "step", "type": "COMBO", "link": null, "widget": { "name": "step" } },
+        { "name": "response", "type": "FILE", "link": 40 }
+      ],
+      "outputs": [
+        { "name": "context", "type": "FILE", "links": [43,45] },
+        { "name": "summary", "type": "STRING", "links": [] }
+      ],
+      "widgets_values": ["apply"]
+    },
+    {
+      "id": 24, "type": "FactoryAgent", "title": "Independent review 2",
+      "pos": [5950, 275], "size": [370, 360], "order": 20, "mode": 0, "flags": {},
+      "properties": { "cnr_id": "factory-core", "Node name for S&R": "FactoryAgent" },
+      "inputs": [
+        { "name": "prompt", "type": "STRING", "link": null, "widget": { "name": "prompt" } },
+        { "name": "code", "type": "REPOSITORY,PULL_REQUEST", "link": null },
+        { "name": "files", "type": "FILE", "link": 43 },
+        { "name": "skills", "type": "SKILLS", "link": 42 },
+        { "name": "codespace", "type": "CODESPACE", "link": 41 },
+        { "name": "wait_for_reply", "type": "BOOLEAN", "link": null, "widget": { "name": "wait_for_reply" } },
+        { "name": "model", "type": "STRING", "link": null, "widget": { "name": "model" } },
+        { "name": "reasoning_effort", "type": "STRING", "link": null, "widget": { "name": "reasoning_effort" } }
+      ],
+      "outputs": [
+        { "name": "answer", "type": "STRING", "links": [] },
+        { "name": "new_files", "type": "FILE", "links": [46] }
+      ],
+      "widgets_values": ["Use ks-review to return review.json for the supplied ks-context.json. Follow its id and settled flag. Return exactly one application/json file in new_files. No checkout or publication.", false, "gpt-6.3-astra", "medium"]
+    },
+    {
+      "id": 25, "type": "McCheckKsGraduation", "title": "Record findings 2",
+      "pos": [6380, 80], "size": [360, 220], "order": 21, "mode": 0, "flags": {},
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.4", "Node name for S&R": "McCheckKsGraduation" },
+      "inputs": [
+        { "name": "codespace", "type": "CODESPACE", "link": 44 },
+        { "name": "context", "type": "FILE", "link": 45 },
+        { "name": "step", "type": "COMBO", "link": null, "widget": { "name": "step" } },
+        { "name": "response", "type": "FILE", "link": 46 }
+      ],
+      "outputs": [
+        { "name": "context", "type": "FILE", "links": [49,51] },
+        { "name": "summary", "type": "STRING", "links": [] }
+      ],
+      "widgets_values": ["review"]
+    },
+    {
+      "id": 26, "type": "FactoryAgent", "title": "Cleanup and repair 3",
+      "pos": [6800, -50], "size": [370, 360], "order": 22, "mode": 0, "flags": {},
+      "properties": { "cnr_id": "factory-core", "Node name for S&R": "FactoryAgent" },
+      "inputs": [
+        { "name": "prompt", "type": "STRING", "link": null, "widget": { "name": "prompt" } },
+        { "name": "code", "type": "REPOSITORY,PULL_REQUEST", "link": null },
+        { "name": "files", "type": "FILE", "link": 49 },
+        { "name": "skills", "type": "SKILLS", "link": 48 },
+        { "name": "codespace", "type": "CODESPACE", "link": 47 },
+        { "name": "wait_for_reply", "type": "BOOLEAN", "link": null, "widget": { "name": "wait_for_reply" } },
+        { "name": "model", "type": "STRING", "link": null, "widget": { "name": "model" } },
+        { "name": "reasoning_effort", "type": "STRING", "link": null, "widget": { "name": "reasoning_effort" } }
+      ],
+      "outputs": [
+        { "name": "answer", "type": "STRING", "links": [] },
+        { "name": "new_files", "type": "FILE", "links": [52] }
+      ],
+      "widgets_values": ["Use ks-cleanup-and-repair to return repair.json for the supplied ks-context.json. Follow its id and settled flag. Return exactly one application/json file in new_files. No checkout or publication.", false, "gpt-6.3-astra", "medium"]
+    },
+    {
+      "id": 27, "type": "McCheckKsGraduation", "title": "Apply and validate 3",
+      "pos": [7235, 80], "size": [360, 220], "order": 23, "mode": 0, "flags": {},
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.4", "Node name for S&R": "McCheckKsGraduation" },
+      "inputs": [
+        { "name": "codespace", "type": "CODESPACE", "link": 50 },
+        { "name": "context", "type": "FILE", "link": 51 },
+        { "name": "step", "type": "COMBO", "link": null, "widget": { "name": "step" } },
+        { "name": "response", "type": "FILE", "link": 52 }
+      ],
+      "outputs": [
+        { "name": "context", "type": "FILE", "links": [55,57] },
+        { "name": "summary", "type": "STRING", "links": [] }
+      ],
+      "widgets_values": ["apply"]
+    },
+    {
+      "id": 28, "type": "FactoryAgent", "title": "Independent review 3",
+      "pos": [7650, 275], "size": [370, 360], "order": 24, "mode": 0, "flags": {},
+      "properties": { "cnr_id": "factory-core", "Node name for S&R": "FactoryAgent" },
+      "inputs": [
+        { "name": "prompt", "type": "STRING", "link": null, "widget": { "name": "prompt" } },
+        { "name": "code", "type": "REPOSITORY,PULL_REQUEST", "link": null },
+        { "name": "files", "type": "FILE", "link": 55 },
+        { "name": "skills", "type": "SKILLS", "link": 54 },
+        { "name": "codespace", "type": "CODESPACE", "link": 53 },
+        { "name": "wait_for_reply", "type": "BOOLEAN", "link": null, "widget": { "name": "wait_for_reply" } },
+        { "name": "model", "type": "STRING", "link": null, "widget": { "name": "model" } },
+        { "name": "reasoning_effort", "type": "STRING", "link": null, "widget": { "name": "reasoning_effort" } }
+      ],
+      "outputs": [
+        { "name": "answer", "type": "STRING", "links": [] },
+        { "name": "new_files", "type": "FILE", "links": [58] }
+      ],
+      "widgets_values": ["Use ks-review to return review.json for the supplied ks-context.json. Follow its id and settled flag. Return exactly one application/json file in new_files. No checkout or publication.", false, "gpt-6.3-astra", "medium"]
+    },
+    {
+      "id": 29, "type": "McCheckKsGraduation", "title": "Record findings 3",
+      "pos": [8080, 80], "size": [360, 220], "order": 25, "mode": 0, "flags": {},
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.4", "Node name for S&R": "McCheckKsGraduation" },
+      "inputs": [
+        { "name": "codespace", "type": "CODESPACE", "link": 56 },
+        { "name": "context", "type": "FILE", "link": 57 },
+        { "name": "step", "type": "COMBO", "link": null, "widget": { "name": "step" } },
+        { "name": "response", "type": "FILE", "link": 58 }
+      ],
+      "outputs": [
+        { "name": "context", "type": "FILE", "links": [60] },
+        { "name": "summary", "type": "STRING", "links": [] }
+      ],
+      "widgets_values": ["review"]
+    },
+    {
+      "id": 30, "type": "McCheckKsGraduation", "title": "Final validation",
+      "pos": [8500, 80], "size": [360, 220], "order": 26, "mode": 0, "flags": {},
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.4", "Node name for S&R": "McCheckKsGraduation" },
+      "inputs": [
+        { "name": "codespace", "type": "CODESPACE", "link": 59 },
+        { "name": "context", "type": "FILE", "link": 60 },
+        { "name": "step", "type": "COMBO", "link": null, "widget": { "name": "step" } },
+        { "name": "response", "type": "FILE", "link": null }
+      ],
+      "outputs": [
+        { "name": "context", "type": "FILE", "links": [62] },
+        { "name": "summary", "type": "STRING", "links": [] }
+      ],
+      "widgets_values": ["final"]
+    },
+    {
+      "id": 31, "type": "McPublishKsGraduation", "title": "Deliver verified patch or ADO draft",
+      "pos": [8940, 80], "size": [360, 220], "order": 27, "mode": 0, "flags": {},
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.4", "Node name for S&R": "McPublishKsGraduation" },
+      "inputs": [
+        { "name": "codespace", "type": "CODESPACE", "link": 61 },
+        { "name": "context", "type": "FILE", "link": 62 },
+        { "name": "candidates", "type": "*", "link": 63 },
+        { "name": "approved_targets", "type": "*", "link": 64 },
+        { "name": "create_pr", "type": "BOOLEAN", "link": 65, "widget": { "name": "create_pr" } }
+      ],
+      "outputs": [
         { "name": "pr_url", "type": "STRING", "links": [] },
-        { "name": "validation_results", "type": "*", "links": [16] },
-        { "name": "summary", "type": "STRING", "links": [17] },
-        { "name": "patch", "type": "FILE", "links": [18] }
+        { "name": "validation_results", "type": "*", "links": [66] },
+        { "name": "summary", "type": "STRING", "links": [67] },
+        { "name": "patch", "type": "FILE", "links": [68] },
+        { "name": "evidence", "type": "FILE", "links": [69] }
       ],
       "widgets_values": [false]
     },
     {
       "id": 11, "type": "PreviewAny", "title": "Validation results",
-      "pos": [3010, 270], "size": [500, 390], "order": 11, "mode": 0, "flags": {},
+      "pos": [9390, 270], "size": [500, 390], "order": 28, "mode": 0, "flags": {},
       "properties": { "cnr_id": "comfy-core", "Node name for S&R": "PreviewAny" },
-      "inputs": [{ "name": "source", "type": "*", "link": 16 }],
-      "outputs": [{ "name": "STRING", "type": "STRING", "links": [] }], "widgets_values": []
+      "inputs": [{ "name": "source", "type": "*", "link": 66 }],
+      "outputs": [{ "name": "STRING", "type": "STRING", "links": [] }],
+      "widgets_values": []
     },
     {
       "id": 12, "type": "PreviewAny", "title": "Draft URL or local branch",
-      "pos": [3010, 0], "size": [500, 200], "order": 12, "mode": 0, "flags": {},
+      "pos": [9390, 0], "size": [500, 200], "order": 29, "mode": 0, "flags": {},
       "properties": { "cnr_id": "comfy-core", "Node name for S&R": "PreviewAny" },
-      "inputs": [{ "name": "source", "type": "*", "link": 17 }],
-      "outputs": [{ "name": "STRING", "type": "STRING", "links": [] }], "widgets_values": []
+      "inputs": [{ "name": "source", "type": "*", "link": 67 }],
+      "outputs": [{ "name": "STRING", "type": "STRING", "links": [] }],
+      "widgets_values": []
     },
     {
       "id": 13, "type": "PreviewAny", "title": "Review patch",
-      "pos": [3010, 730], "size": [500, 260], "order": 13, "mode": 0, "flags": {},
+      "pos": [9390, 730], "size": [500, 260], "order": 30, "mode": 0, "flags": {},
       "properties": { "cnr_id": "comfy-core", "Node name for S&R": "PreviewAny" },
-      "inputs": [{ "name": "source", "type": "*", "link": 18 }],
-      "outputs": [{ "name": "STRING", "type": "STRING", "links": [] }], "widgets_values": []
+      "inputs": [{ "name": "source", "type": "*", "link": 68 }],
+      "outputs": [{ "name": "STRING", "type": "STRING", "links": [] }],
+      "widgets_values": []
+    },
+    {
+      "id": 32, "type": "PreviewAny", "title": "Verification and cleanup evidence",
+      "pos": [9940, 270], "size": [500, 390], "order": 31, "mode": 0, "flags": {},
+      "properties": { "cnr_id": "comfy-core", "Node name for S&R": "PreviewAny" },
+      "inputs": [{ "name": "source", "type": "*", "link": 69 }],
+      "outputs": [{ "name": "STRING", "type": "STRING", "links": [] }],
+      "widgets_values": []
     }
   ],
   "links": [
-    [1,1,0,2,0,"CODESPACE"], [2,1,0,3,0,"CODESPACE"], [3,2,0,14,1,"*"],
-    [4,3,1,5,2,"FILE"], [5,4,0,5,3,"SKILLS"], [6,1,0,5,4,"CODESPACE"],
-    [7,5,0,6,0,"STRING"], [8,5,0,8,1,"STRING"], [9,3,0,9,0,"*"], [10,8,0,9,1,"STRING"],
-    [11,1,0,10,0,"CODESPACE"], [12,3,0,10,1,"*"], [13,9,0,10,2,"*"],
-    [14,7,0,8,0,"BOOLEAN"], [15,7,0,10,3,"BOOLEAN"], [16,10,1,11,0,"*"],
-    [17,10,2,12,0,"STRING"], [18,10,3,13,0,"FILE"],
-    [19,1,0,14,0,"CODESPACE"], [20,14,0,3,1,"*"]
+    [1,1,0,2,0,"CODESPACE"],
+    [2,1,0,3,0,"CODESPACE"],
+    [3,2,0,14,1,"*"],
+    [4,3,1,5,2,"FILE"],
+    [5,4,0,5,3,"SKILLS"],
+    [6,1,0,5,4,"CODESPACE"],
+    [7,5,0,6,0,"STRING"],
+    [8,5,0,8,1,"STRING"],
+    [9,3,0,9,0,"*"],
+    [10,8,0,9,1,"STRING"],
+    [11,1,0,10,0,"CODESPACE"],
+    [12,3,0,10,1,"*"],
+    [13,9,0,10,2,"*"],
+    [14,7,0,8,0,"BOOLEAN"],
+    [15,7,0,10,3,"BOOLEAN"],
+    [19,1,0,14,0,"CODESPACE"],
+    [20,14,0,3,1,"*"],
+    [21,1,0,17,0,"CODESPACE"],
+    [22,10,0,17,1,"FILE"],
+    [23,1,0,18,4,"CODESPACE"],
+    [24,15,0,18,3,"SKILLS"],
+    [25,17,0,18,2,"FILE"],
+    [26,1,0,19,0,"CODESPACE"],
+    [27,17,0,19,1,"FILE"],
+    [28,18,1,19,3,"FILE"],
+    [29,1,0,20,4,"CODESPACE"],
+    [30,16,0,20,3,"SKILLS"],
+    [31,19,0,20,2,"FILE"],
+    [32,1,0,21,0,"CODESPACE"],
+    [33,19,0,21,1,"FILE"],
+    [34,20,1,21,3,"FILE"],
+    [35,1,0,22,4,"CODESPACE"],
+    [36,15,0,22,3,"SKILLS"],
+    [37,21,0,22,2,"FILE"],
+    [38,1,0,23,0,"CODESPACE"],
+    [39,21,0,23,1,"FILE"],
+    [40,22,1,23,3,"FILE"],
+    [41,1,0,24,4,"CODESPACE"],
+    [42,16,0,24,3,"SKILLS"],
+    [43,23,0,24,2,"FILE"],
+    [44,1,0,25,0,"CODESPACE"],
+    [45,23,0,25,1,"FILE"],
+    [46,24,1,25,3,"FILE"],
+    [47,1,0,26,4,"CODESPACE"],
+    [48,15,0,26,3,"SKILLS"],
+    [49,25,0,26,2,"FILE"],
+    [50,1,0,27,0,"CODESPACE"],
+    [51,25,0,27,1,"FILE"],
+    [52,26,1,27,3,"FILE"],
+    [53,1,0,28,4,"CODESPACE"],
+    [54,16,0,28,3,"SKILLS"],
+    [55,27,0,28,2,"FILE"],
+    [56,1,0,29,0,"CODESPACE"],
+    [57,27,0,29,1,"FILE"],
+    [58,28,1,29,3,"FILE"],
+    [59,1,0,30,0,"CODESPACE"],
+    [60,29,0,30,1,"FILE"],
+    [61,1,0,31,0,"CODESPACE"],
+    [62,30,0,31,1,"FILE"],
+    [63,3,0,31,2,"*"],
+    [64,9,0,31,3,"*"],
+    [65,7,0,31,4,"BOOLEAN"],
+    [66,31,1,11,0,"*"],
+    [67,31,2,12,0,"STRING"],
+    [68,31,3,13,0,"FILE"],
+    [69,31,4,32,0,"FILE"]
   ],
   "groups": [], "config": {}, "extra": {}
 }

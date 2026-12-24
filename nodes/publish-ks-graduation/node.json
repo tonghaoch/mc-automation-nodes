@@ -1,0 +1,28 @@
+{
+  "name": "McPublishKsGraduation",
+  "display_name": "Deliver verified KillSwitch patch",
+  "description": "Recheck the exact verified patch and approval, then return a local patch or publish a verified ADO draft.",
+  "category": "ODSP/Web",
+  "python_module": "custom_nodes.mc_odsp_automation_nodes",
+  "output_node": false,
+  "inputs": {
+    "codespace": { "name": "codespace", "type": "CODESPACE" },
+    "context": { "name": "context", "type": "FILE" },
+    "candidates": { "name": "candidates", "type": "*" },
+    "approved_targets": { "name": "approved_targets", "type": "*" },
+    "create_pr": { "name": "create_pr", "type": "BOOLEAN", "default": false }
+  },
+  "outputs": [
+    { "index": 0, "name": "pr_url", "type": "STRING", "is_list": false },
+    { "index": 1, "name": "validation_results", "type": "*", "is_list": false },
+    { "index": 2, "name": "summary", "type": "STRING", "is_list": false },
+    { "index": 3, "name": "patch", "type": "FILE", "is_list": false },
+    { "index": 4, "name": "evidence", "type": "FILE", "is_list": false }
+  ],
+  "hidden": {
+    "factory": {
+      "kind": "program", "effects": "writes", "minutes": 30, "signIns": ["azure-cli"],
+      "command": ["flock", "-n", "-E", "75", "/workspaces/odsp-web/.git", "node", "main.mjs"]
+    }
+  }
+}

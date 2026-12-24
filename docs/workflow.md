@@ -17,20 +17,30 @@ flowchart LR
     B["7 Draft switch"] --> Q
     Q -->|question| H["9 Approve the exact scan"]
     D -->|item| H
-    D -->|candidates| G["10 X-Killer and validation"]
+    D -->|candidates| G["10 Execute approved X-Killer"]
     H -->|approved_targets| G
     B -->|create_pr| G
     CS --> G
-    G --> V["11 Validation results"]
-    G --> U["12 Draft URL or local branch"]
-    G --> P["13 Review patch"]
+    G --> C["17 Collect diagnostics"]
+    C --> R1["18-21 Cleanup, apply, review, record"]
+    R1 --> R2["22-25 Repair round 2"]
+    R2 --> R3["26-29 Repair round 3"]
+    R3 --> F["30 Final validation"]
+    F --> L["31 Verified delivery"]
+    B --> L
+    H --> L
+    D --> L
+    L --> V["11 Validation results"]
+    L --> U["12 Draft URL or local branch"]
+    L --> P["13 Review patch"]
+    L --> E["32 Verification evidence"]
 ```
 
 ## Why the Agent gets a file instead of a repository
 
-Selecting a Codespace picks a machine. Giving an Agent a repository as `code` requests a checkout for that job. Two Agents on one machine need not share a checkout. The template leaves `code` disconnected and sends only `candidates.json` and the [analysis skill](../skills/ks-analysis/SKILL.md) to the Agent.
+Selecting a Codespace picks a machine. Giving an Agent a repository as `code` requests a checkout for that job. The templates leave `code` disconnected. Analysis reads `candidates.json`. After approval, separate [repair](../ks-cleanup-and-repair/SKILL.md) and [review](../ks-review/SKILL.md) jobs read `ks-context.json`. Only the program nodes are instructed to modify the existing checkout. A Codespace is not a per-Agent filesystem sandbox.
 
-The four programs use the existing primary checkout. They write evidence and patches to temporary output files, not into the source tree. A temporary job directory is not a substitute for the checkout. The skill describes how to read evidence. It does not grant Git access, approve targets, or publish a PR.
+Each job writes its own results in its temporary directory. Factory transfers files between jobs. A separate link carries the program's context directly to the next program, not through the Agent. An Agent supplies only edits or findings for that context ID. No Agent output supplies the list of approved GUIDs or the publication flag.
 
 ## What Sync guarantees
 
@@ -54,16 +64,17 @@ Duplicate GUID declarations, parse errors in files selected for parsing, evidenc
 
 ## What approval authorizes
 
-Node 9 receives the detector's object, not the Agent's prose. Node 7 supplies the same Boolean to the approval question and Graduate. The link takes precedence over the unwired widget default shown in the node file. Approval covers all targets. The notes output is not connected.
+Node 9 receives the detector's object, not the Agent's prose. Node 7 supplies the same Boolean to the approval question, execution and delivery. Approval covers all targets and their associated cleanup. The notes output is not connected.
 
 [Graduate](../nodes/graduate-killswitches/main.mjs) requires a nonempty scan equal to the approved object. It repeats detection and compares the full result before it creates a branch. A changed checkout, changed evidence, or different run is not a valid continuation.
 
 ## What happens after approval
 
-1. Graduate maps each target to a project in `rush.json`. It builds `@msinternal/x-killer` and runs `rush ks-killer --id <comma-separated-guids> -p <package>` per target project.
-2. It checks the GUIDs reported by X-Killer and the saved diff. It expects tracked TypeScript edits or deletions, rejects unexpected GUID removals, and checks that approved GUIDs are gone from tracked TypeScript. It runs `git diff --check`.
-3. For each changed project, it requires a test phase, builds the project, runs `rushx lint` if defined, and runs the Rush tests. The output must report passing tests and no failed tests. It checks that validation did not change the patch.
-4. It writes `ks-graduation.patch`. With Draft off, `pr_url` is empty and `validation_results.head` is the base commit. The local changes are **not committed**.
-5. With Draft on, the [publisher](../nodes/graduate-killswitches/publish.mjs) derives the branch alias from the authenticated Azure DevOps identity, not the scan alias. It checks the staged and committed diff against the validated patch. It pushes `user/<alias>/graduate-ks-<run-id>` and requests a draft.
+1. **Execute once.** Build `@msinternal/x-killer` and run `rush ks-killer --id <comma-separated-guids> -p <package>` per target project. Check the reported GUIDs and actual tracked TypeScript diff. A failed tool build, incomplete save or unexpected GUID removal stops the run. Repair never reruns X-Killer.
+2. **Diagnose.** [Check](../nodes/check-ks-graduation/main.mjs) derives project owners from the whole diff. It runs Rush build, `rushx lint` where defined and `rush test -o <package> --include-phase-deps --verbose`. It skips dependent checks for a failed build. Repairable failures carry bounded diagnostic lines. Execution, authentication, missing test phase and missing positive test-count errors are not green results.
+3. **Clean and repair.** The first Agent reviews even a passing patch. The [applier](../nodes/check-ks-graduation/repair.mjs) accepts exact replacements, deletions or restorations of earlier repair deletions, never shell commands or raw patch headers. It checks the branch, run, Codespace, base and diff identity between steps. Changed patches get fresh checks, including `git diff --check`. No new files, generated folders or project configuration edits. The 12 MiB context prioritizes changed sources, diagnostic paths and nearby files in affected projects. `omitted` counts eligible siblings excluded for size or encoding. Changed sources must fit. Each response is limited to 2 MiB.
+4. **Review independently.** A separate Agent examines the complete patch, diagnostics and residual references. Concrete findings feed the next round. Factory has no back edges, so both graphs include three repair/review pairs. Once checks are green and no findings remain, later Agents still run but return empty results without changing the patch or repeating Rush. Unresolved failures or findings block final delivery.
+5. **Verify and deliver.** Rerun the final checks, require `git diff --check`, and compare the exact reviewed patch. [Delivery](../nodes/publish-ks-graduation/main.mjs) rechecks approval, Draft choice and patch identity. It writes `ks-graduation.patch` and `ks-verification.json` with the base, SHA-256, commands, diagnostics, edits, review history and test counts. With Draft off, `pr_url` is empty, `validation_results.head` is the base commit and edits remain uncommitted.
+6. With Draft on, the [publisher](../nodes/graduate-killswitches/publish.mjs) derives the branch alias from the authenticated Azure DevOps identity, not the scan alias. It checks the staged and committed diff against the validated patch. It pushes `user/<alias>/graduate-ks-<run-id>` and requests a draft.
 
-The publisher reads back the remote tip and checks the active draft, author, refs, head, and absence of auto-complete. Graduate returns to clean local `main` after successful publication. A later failure can still leave a branch or PR behind. The pack does not merge, mark a PR ready, change rollout settings, or establish that a change is safe to deploy.
+The publisher reads back the remote tip and checks the active draft, author, refs, head, and absence of auto-complete. Delivery returns to clean local `main` after successful publication. A later failure can still leave a branch or PR behind. The pack does not merge, mark a PR ready, change rollout settings, or establish that a change is safe to deploy.

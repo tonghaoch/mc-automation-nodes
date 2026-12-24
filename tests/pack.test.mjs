@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkout, command } from '../nodes/sync-odsp-web/workspace.mjs';
 import { sync } from '../nodes/sync-odsp-web/main.mjs';
 import { prepare } from '../nodes/prepare-odsp-web-dependencies/main.mjs';
 import { detect } from '../nodes/detect-killswitches/main.mjs';
-import { graduate } from '../nodes/graduate-killswitches/main.mjs';
+import { executeGraduation } from '../nodes/graduate-killswitches/main.mjs';
+import { advance } from '../nodes/check-ks-graduation/main.mjs';
+import { snapshot } from '../nodes/check-ks-graduation/repair.mjs';
+import { finish } from '../nodes/publish-ks-graduation/main.mjs';
 
 const ids = ['11111111-0000-0000-0000-000000000001', '22222222-0000-0000-0000-000000000002'];
 const file = 'editor/src/Switches.ts';
@@ -36,7 +39,9 @@ function fixture(t, failure) {
   git(dir, 'config', 'core.autocrlf', 'false');
   mkdirSync(join(origin, 'editor/src'), { recursive: true });
   writeFileSync(join(origin, file), source);
-  writeFileSync(join(origin, 'editor/package.json'), JSON.stringify({ name: '@example/editor', scripts: { '_phase:test': 'unit' } }));
+  writeFileSync(join(origin, 'editor/src/legacy.scss'), '.legacy { color: red; }\n');
+  writeFileSync(join(origin, 'editor/src/Switches.test.ts'), 'it("old mode", () => expect(first()).toBe(true));\n');
+  writeFileSync(join(origin, 'editor/package.json'), JSON.stringify({ name: '@example/editor', scripts: { '_phase:test': 'unit', lint: 'lint' } }));
   writeFileSync(join(origin, 'rush.json'), '{"projects":[{"projectFolder":"editor","packageName":"@example/editor"},]}');
   git(origin, 'add', '.');
   git(origin, 'commit', '-m', 'Add wrappers');
@@ -87,6 +92,11 @@ function fixture(t, failure) {
   };
   const execute = (cwd, exe, args) => {
     calls.push([exe, ...args]);
+    if (exe === 'rushx') {
+      assert.equal(cwd, join(dir, 'editor'));
+      assert.deepEqual(args, ['lint']);
+      return '';
+    }
     assert.equal(exe, 'rush');
     if (args[0] === 'ks-killer') {
       assert.deepEqual(args, ['ks-killer', '--id', ids.join(','), '-p', '@example/editor']);
@@ -97,6 +107,198 @@ function fixture(t, failure) {
   };
   return { repo, inputs, calls, execute, base, write, ado };
 }
+
+const read = file => JSON.parse(readFileSync(file.path, 'utf8'));
+function response(dir, data) {
+  const path = join(dir, 'agent.json');
+  writeFileSync(path, JSON.stringify(data));
+  return [{ path, mediaType: 'application/json' }];
+}
+
+async function verified(repo, inputs, base, execute, ado, agent = () => ({})) {
+  const dir = () => mkdtempSync(join(base, 'step-'));
+  let { context } = await executeGraduation(repo, inputs, dir(), execute, ado);
+  ({ context } = advance(repo, { context, step: 'diagnose' }, dir(), execute));
+  for (let round = 1; round <= 3; round++) {
+    for (const step of ['apply', 'review']) {
+      const state = read(context);
+      const data = { id: state.id, ...(step === 'apply' ? { edits: [] } : { findings: [] }), ...agent(state, step, round) };
+      ({ context } = advance(repo, { context, step, response: response(dir(), data) }, dir(), execute));
+    }
+  }
+  ({ context } = advance(repo, { context, step: 'final' }, dir(), execute));
+  return context;
+}
+
+async function graduate(repo, inputs, base, execute, ado, agent) {
+  const context = await verified(repo, inputs, base, execute, ado, agent);
+  return finish(repo, { ...inputs, context }, mkdtempSync(join(base, 'deliver-')), ado);
+}
+
+test('cleanup runs even on green and addresses lint and review feedback without repeating X-Killer', async t => {
+  const { repo, inputs, base, execute, calls } = fixture(t);
+  const style = 'editor/src/legacy.scss';
+  const spec = 'editor/src/Switches.test.ts';
+  let lint = 0;
+  const result = await graduate(repo, inputs, base, (cwd, exe, args) => {
+    if (exe === 'rushx' && ++lint === 2) {
+      throw Object.assign(new Error('lint failed (1)'), { diagnostic: 'Switches.test.ts:1 unused first' });
+    }
+    return execute(cwd, exe, args);
+  }, null, (state, step, round) => {
+    if (round === 1 && step === 'apply') {
+      assert.deepEqual(state.failures, []);
+      assert.match(state.files[style], /\.legacy/);
+      return { edits: [{ path: style, delete: true, reason: 'Only used by the removed view' }] };
+    }
+    if (round === 1) {
+      assert.match(state.failures[0].diagnostic, /unused first/);
+      return { findings: [{ path: spec, problem: 'Obsolete mock', fix: 'Assert retained behavior' }] };
+    }
+    if (round === 2 && step === 'apply') {
+      assert.equal(state.findings[0].path, spec);
+      return { edits: [{ path: spec, before: 'first()', after: 'other()', reason: 'Retain live coverage' }] };
+    }
+    if (round === 3) assert.equal(state.settled, true);
+    return {};
+  });
+  assert.equal(lint, 4);
+  assert.equal(calls.filter(c => c[1] === 'ks-killer').length, 1);
+  assert.equal(existsSync(join(repo.dir, style)), false);
+  assert.match(readFileSync(join(repo.dir, spec), 'utf8'), /expect\(other\(\)\)/);
+  assert.ok(result.validation_results.paths.includes(style));
+  assert.equal(result.validation_results.history.length, 3);
+  assert.equal(read(result.evidence).history[0].findings[0].problem, 'Obsolete mock');
+  assert.equal(read(result.evidence).history[2].passThrough, true);
+});
+
+test('failed build and then test diagnostics reach successive repairs before final validation', async t => {
+  const { repo, inputs, base, execute } = fixture(t);
+  let builds = 0, tests = 0;
+  const run = (cwd, exe, args) => {
+    if (args[0] === 'build' && args[2] === '@example/editor' && ++builds === 1) {
+      throw Object.assign(new Error('build failed (1)'), { diagnostic: 'Switches.test.ts:1 error TS2304: Cannot find name first' });
+    }
+    if (args[0] === 'test' && ++tests === 1) {
+      throw Object.assign(new Error('test failed (1)'), { diagnostic: 'FAIL Switches.test.ts: Expected true, Received false' });
+    }
+    return execute(cwd, exe, args);
+  };
+  const result = await graduate(repo, inputs, base, run, null, (state, step, round) => {
+    if (step !== 'apply' || round === 3) return {};
+    const first = round === 1;
+    assert.match(state.failures[0].diagnostic, first ? /TS2304/ : /Expected true/);
+    return { edits: [{ path: 'editor/src/Switches.test.ts', before: first ? 'first()' : 'toBe(true)',
+      after: first ? 'other()' : 'toBe(false)', reason: 'Check retained behavior' }] };
+  });
+  assert.deepEqual([builds, tests], [4, 3]);
+  assert.match(readFileSync(result.patch.path, 'utf8'), /expect\(other\(\)\).toBe\(false\)/);
+});
+
+test('Rush diagnostics keep the first useful compiler error without credential lines', () => {
+  const run = code => command(process.cwd(), process.execPath, ['-e', code], { label: 'rush build', diagnostics: true });
+  assert.throws(() => run('console.error("src/demo.ts:3 error TS1234\\nerror authorization: private");process.exitCode=1'),
+    e => e.diagnostic === 'src/demo.ts:3 error TS1234');
+  assert.throws(() => run('console.error("error ERR_PNPM_FETCH_403");process.exitCode=1'),
+    e => !e.diagnostic && e.message.includes('failed (1)'));
+  const path = '/workspaces/odsp-web/odsp-next/components/document-library/src/Toolbar/Actions/Item.tsx';
+  const output = `${path}\n  4:3 error Unexpected token (https://example.invalid/rule)\nExpected: HTTP 401\nerror token=private`;
+  assert.throws(() => run(`console.error(${JSON.stringify(output)});process.exitCode=1`),
+    e => e.diagnostic?.includes(path) && e.diagnostic.includes('Unexpected token') && !/private|example.invalid/.test(e.diagnostic));
+});
+
+test('snapshot prioritizes changed files and reports oversized and non-UTF8 siblings', t => {
+  const dir = realpathSync(mkdtempSync(join(process.cwd(), '.fixture-')));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'editor/src'), { recursive: true });
+  const entries = ['a.snap', 'b.resx', 'Switches.ts'];
+  writeFileSync(join(dir, 'editor/src/a.snap'), Buffer.alloc(12 * 1024 * 1024, 65));
+  writeFileSync(join(dir, 'editor/src/b.resx'), Buffer.from([255, 254, 0, 1]));
+  writeFileSync(join(dir, file), 'export const sample = "\uFFFD";');
+  const repo = { dir, git: () => entries.map(f => `100644 blob sample\teditor/src/${f}`).join('\0') };
+  const state = { approved: { workspace: { sha: 'test' } }, scope: ['editor'], failures: [] };
+  snapshot(repo, state, { paths: [file], projectOf: () => ({ projectFolder: 'editor' }), text: 'diff' });
+  assert.deepEqual(Object.keys(state.files), [file]);
+  assert.equal(state.omitted, 2);
+});
+
+test('whitespace failures are repairable before final checks and a mistaken deletion can be restored', async t => {
+  const { repo, inputs, base, execute, write } = fixture(t);
+  const style = 'editor/src/legacy.scss';
+  const result = await graduate(repo, inputs, base, (cwd, exe, args) => {
+    const output = execute(cwd, exe, args);
+    if (args[0] === 'ks-killer') write(file, readFileSync(join(repo.dir, file), 'utf8').trimEnd() + '  \n');
+    return output;
+  }, null, (state, step, round) => {
+    if (step === 'apply' && round === 1) {
+      assert.match(state.failures[0].diagnostic, /trailing whitespace/);
+      return { edits: [{ path: file, before: '; }  \n', after: '; }\n', reason: 'Trim whitespace' },
+        { path: style, delete: true, reason: 'No direct references' }] };
+    }
+    if (step === 'review' && round === 1) return { findings: [{ path: style, problem: 'Shared caller', fix: 'Restore' }] };
+    if (step === 'apply' && round === 2) return { edits: [{ path: style, restore: true, reason: 'Shared caller' }] };
+    return {};
+  });
+  assert.equal(readFileSync(join(repo.dir, style), 'utf8'), '.legacy { color: red; }\n');
+  assert.deepEqual(result.validation_results.paths, [file]);
+});
+
+test('refuse stale replies, paths outside the snapshot, disabling tests and workspace drift before writing', async t => {
+  const { repo, inputs, base, execute, write } = fixture(t);
+  const initial = await executeGraduation(repo, inputs, base, execute);
+  const { context } = advance(repo, { context: initial.context, step: 'diagnose' }, mkdtempSync(join(base, 'check-')), execute);
+  const { id } = read(context);
+  const attempt = data => advance(repo, { context, step: 'apply', response: response(base, data) }, base, execute);
+  assert.throws(() => attempt({ id: 'stale', edits: [] }), /stale/i);
+  const edit = { path: 'editor/src/Switches.test.ts', before: 'it(', after: 'it.skip(', reason: 'disable' };
+  assert.throws(() => attempt({ id, edits: [edit] }), /suppress|skip/i);
+  assert.throws(() => attempt({ id, edits: [{ ...edit, before: '("old mode"', after: '.skip("old mode"' }] }), /suppress|skip/i);
+  assert.throws(() => attempt({ id, edits: [{ ...edit, path: '../rush.json' }] }), /scope|snapshot/i);
+  assert.throws(() => attempt({ id, edits: [{ ...edit, path: 'editor/package.json' }] }), /scope|snapshot/i);
+  assert.throws(() => attempt({ id, edits: [{ ...edit, before: 'missing', after: 'other' }] }), /exact match/);
+  assert.throws(() => attempt({ id, edits: [{ path: 'editor/src/legacy.scss', delete: true, reason: 'unused' },
+    { ...edit, path: '../outside' }] }), /scope|snapshot/i);
+  assert.ok(existsSync(join(repo.dir, 'editor/src/legacy.scss')));
+  await assert.rejects(finish(repo, { ...inputs, context }, base), /final/i);
+  write(file, 'manual change');
+  assert.throws(() => attempt({ id, edits: [] }), /drift|changed|incomplete/i);
+  assert.equal(readFileSync(join(repo.dir, file), 'utf8'), 'manual change');
+});
+
+test('three unresolved review rounds retain the branch and cannot publish', async t => {
+  const { repo, inputs, base, execute, calls, ado } = fixture(t);
+  await assert.rejects(graduate(repo, { ...inputs, create_pr: true }, base, execute, ado,
+    (_, step, round) => step === 'review' && round === 1 ? { findings: [{ path: file, problem: 'Legacy branch', fix: 'Remove it' }] } : {}),
+  /unresolved|exhausted/i);
+  assert.equal(repo.branch(), 'user/demo/graduate-ks-run-1');
+  assert.ok(!calls.some(c => c[0] === 'push' || c[0] === 'POST'));
+});
+
+test('no Draft after a changed approval, publication choice, identity or post-validation patch', async t => {
+  const { repo, inputs, base, execute, calls, ado, write } = fixture(t);
+  const scope = { ...inputs, create_pr: true };
+  const context = await verified(repo, scope, base, execute, ado);
+  await assert.rejects(finish(repo, { ...scope, context, approved_targets: {} }, base, ado), /Approval/);
+  await assert.rejects(finish(repo, { ...scope, context, create_pr: false }, base, ado), /publication choice/);
+  const other = { ...ado, request: async () => Response.json({
+    authenticatedUser: { id: 'different', properties: { Account: { $value: 'demo@microsoft.com' } } }
+  }) };
+  await assert.rejects(finish(repo, { ...scope, context }, base, other), /identity changed/);
+  write(file, `${readFileSync(join(repo.dir, file), 'utf8')}\nexport const manual = true;\n`);
+  await assert.rejects(finish(repo, { ...scope, context }, base, ado), /Final patch changed/);
+  assert.ok(!calls.some(([cmd]) => ['push', 'POST', 'commit'].includes(cmd)));
+});
+
+test('a failure on the final recheck cannot publish an earlier passing patch', async t => {
+  const { repo, inputs, base, execute, calls, ado } = fixture(t);
+  let count = 0;
+  await assert.rejects(graduate(repo, { ...inputs, create_pr: true }, base, (cwd, exe, args) => {
+    if (args[0] === 'test' && ++count === 2) throw Object.assign(new Error('failed'), { diagnostic: 'FAIL stale candidate' });
+    return execute(cwd, exe, args);
+  }, ado), /Final validation failed/);
+  assert.equal(count, 2);
+  assert.ok(!calls.some(([cmd]) => ['push', 'POST', 'commit'].includes(cmd)));
+});
 
 test('Sync requires both permissions off main and preserves staged, unstaged and untracked work', t => {
   const { repo, write, calls } = fixture(t);
@@ -304,9 +506,11 @@ function checkTemplate(template) {
   };
   assert.deepEqual(sourceOf(3, 'workspace'), ['McPrepareOdspWebDependencies', 'workspace']);
   assert.deepEqual(sourceOf(14, 'workspace'), ['McSyncOdspWeb', 'workspace']);
-  for (const id of [2, 14, 3, 10]) {
-    assert.equal(node(id).properties.aux_id, 'tonghaoch/mc-automation-nodes');
-    assert.equal(node(id).properties.ver, 'v0.0.3');
+  assert.ok(Buffer.byteLength(JSON.stringify(graph)) <= 65536);
+  for (const n of graph.nodes.filter(n => n.properties.aux_id)) {
+    assert.equal(n.properties.aux_id, 'tonghaoch/mc-automation-nodes');
+    assert.equal(n.properties.ver, 'v0.0.4');
+    assert.deepEqual(sourceOf(n.id, 'codespace'), ['FactoryLoadCodespace', 'CODESPACE']);
   }
   const syncDefinition = JSON.parse(readFileSync('nodes/sync-odsp-web/node.json'));
   for (const name of ['allow_switch_to_main', 'stash_changes']) {
@@ -317,9 +521,32 @@ function checkTemplate(template) {
   assert.deepEqual(node(2).widgets_values, ['main', false, false]);
   assert.deepEqual(node(2).outputs.map(o => o.name), syncDefinition.outputs.map(o => o.name));
   const inline = template.endsWith('-inline');
-  assert.deepEqual(sourceOf(5, 'skills'), [inline ? 'FactoryLoadSkillText' : 'FactoryLoadSkill', 'SKILLS']);
-  assert.equal(node(4).widgets_values[0], inline ? readFileSync('skills/ks-analysis/SKILL.md', 'utf8')
-    : 'tonghaoch/mc-automation-nodes/skills/ks-analysis');
+  for (const [id, skill] of [[4, 'ks-analysis'], [15, 'ks-cleanup-and-repair'], [16, 'ks-review']]) {
+    const text = readFileSync(`${skill}/SKILL.md`, 'utf8');
+    assert.ok(text.startsWith(`---\nname: ${skill}\ndescription: `));
+    assert.equal(node(id).type, inline ? 'FactoryLoadSkillText' : 'FactoryLoadSkill');
+    assert.equal(node(id).widgets_values[0], inline ? text : `tonghaoch/mc-automation-nodes/${skill}`);
+  }
+  const upstream = (id, name) => graph.links.find(l => l[0] === node(id).inputs.find(i => i.name === name).link)[1];
+  assert.equal(upstream(5, 'skills'), 4);
+  assert.equal(upstream(17, 'context'), 10);
+  assert.equal(node(17).widgets_values[0], 'diagnose');
+  for (const id of [18, 20, 22, 24, 26, 28]) {
+    assert.equal(node(id).type, 'FactoryAgent');
+    assert.equal(node(id).inputs.find(i => i.name === 'code').link, null);
+    assert.equal(upstream(id, 'skills'), id % 4 === 2 ? 15 : 16);
+    assert.equal(upstream(id, 'files'), id - 1);
+    assert.equal(upstream(id + 1, 'context'), id - 1);
+    assert.equal(upstream(id + 1, 'response'), id);
+    assert.deepEqual(sourceOf(id + 1, 'response'), ['FactoryAgent', 'new_files']);
+    assert.equal(node(id + 1).widgets_values[0], id % 4 === 2 ? 'apply' : 'review');
+  }
+  assert.equal(node(30).widgets_values[0], 'final');
+  assert.equal(upstream(30, 'context'), 29);
+  assert.equal(upstream(31, 'context'), 30);
+  for (const input of ['approved_targets', 'candidates', 'create_pr']) {
+    assert.equal(upstream(31, input), upstream(10, input));
+  }
   assert.deepEqual(sourceOf(10, 'approved_targets'), ['FactoryApproval', 'item']);
   assert.deepEqual(sourceOf(9, 'item'), sourceOf(10, 'candidates'));
   assert.deepEqual(sourceOf(10, 'create_pr'), sourceOf(8, 'values.a'));

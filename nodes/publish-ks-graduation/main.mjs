@@ -1,0 +1,51 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { requireThat, runNode } from './workspace.mjs';
+import { assertCurrent, digest, inspect, readJson, rounds } from './patch.mjs';
+import { publisher } from './publish.mjs';
+
+export async function finish(repo, inputs, dir = process.env.TMPDIR, ado) {
+  const state = readJson(inputs.context);
+  const { approved, branch, createPr, patchHash, checks, history } = state;
+  requireThat(state.phase === 'verified' && state.settled && history.length === rounds &&
+    history.at(-1).patchHash === patchHash && !state.findings.length && !state.failures.length, 'Final verification is required.');
+  requireThat(isDeepStrictEqual(inputs.candidates, approved) && isDeepStrictEqual(inputs.approved_targets, approved) &&
+    typeof createPr === 'boolean' && createPr === inputs.create_pr, 'Approval or publication choice changed.');
+  const { workspace: { sha }, targets } = approved;
+  try {
+    const patch = inspect(repo, state);
+    requireThat(digest(patch.text) === patchHash && isDeepStrictEqual(state.paths, patch.paths), 'Final patch changed.');
+    const packages = [...patch.projects.keys()];
+    for (const name of packages) {
+      requireThat(checks.some(c => c.name === name && c.totals?.length), `No final tests for ${name}.`);
+    }
+    const publish = createPr ? await publisher(repo, ado) : null;
+    requireThat(branch === (publish?.name ?? `ks-preview/${repo.runId}`) && state.ownerId === (publish?.id ?? null),
+      'Graduation branch or ADO identity changed.');
+    const path = join(dir, 'ks-graduation.patch');
+    const evidence = join(dir, 'ks-verification.json');
+    writeFileSync(path, patch.text, { flag: 'wx' });
+    writeFileSync(evidence, JSON.stringify(state, null, 2), { flag: 'wx' });
+    assertCurrent(repo, state);
+    const draft = await publish?.publish(sha, patch, targets, packages);
+    if (draft) {
+      repo.clean(branch, draft.head);
+      repo.git('switch', 'main');
+      repo.clean('main', sha);
+    }
+    return {
+      pr_url: draft?.url ?? '',
+      validation_results: { sha, branch, checks, paths: patch.paths, patchHash, omitted: state.omitted, head: draft?.head ?? sha,
+        history: history.map(r => ({ round: r.round, edits: r.edits.length, failures: r.failures.length,
+          findings: r.findings.length, passThrough: r.passThrough })) },
+      summary: draft ? `Draft: ${draft.url}` : `Patch only. Review the uncommitted changes on ${branch}.`,
+      patch: { path, mediaType: 'text/plain' },
+      evidence: { path: evidence, mediaType: 'application/json' }
+    };
+  } catch (error) {
+    throw new Error(`${error.message} Inspect ${branch}. No automatic cleanup or retry.`);
+  }
+}
+
+if (import.meta.main) await runNode(finish);

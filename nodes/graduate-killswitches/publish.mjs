@@ -73,5 +73,5 @@ export async function publisher(repo, { getToken = adoToken, request = fetch } =
       throw new Error(`${error.message} Check ADO for ${name} at ${head} before any retry.`);
     }
   }
-  return { name, publish };
+  return { name, id, publish };
 }
