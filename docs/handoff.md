@@ -6,7 +6,7 @@ Start with the saved workflow in Factory. A clone gives you the pack source and 
 
 1. Sign in to the same Factory instance with the account that owns the workflow. Open **Workflows** and find the saved graph. Check **Job History** for an active run or a pending approval before starting another.
 2. In **Settings > Node Packs**, check for `tonghaoch/mc-automation-nodes`. Add it only if missing. Look for `killswitch-graduation` in **Templates** and `tonghaoch/mc-automation-nodes/ks-analysis` in **Load Skill**.
-3. Inspect the six custom node types. Both [the reference graph](../example_workflows/killswitch-graduation.json) and [the inline variant](../example_workflows/killswitch-graduation-inline.json) use `v0.0.5`. Import the new graph instead of changing version strings on the older single-step graduation node. Review any unexpected change before granting workspace access.
+3. Inspect the six custom node types. Both [the reference graph](../example_workflows/killswitch-graduation.json) and [the inline variant](../example_workflows/killswitch-graduation-inline.json) use `v0.0.6`. Import the new graph instead of changing version strings on the older single-step graduation node. Review any unexpected change before granting workspace access.
 4. In **Settings > Codespaces**, confirm the intended `odsp-microsoft/odsp-web-codespaces` instance is allowed. Check its actual name, especially if you have more than one. The template does not create a Codespace or select one by display name.
 5. Reconnect VS Code to that Codespace. Run **Authenticate Azure DevOps** and keep the session connected. A desktop Azure CLI login does not sign the pack in. Never put a token in a widget, prompt, graph, or Git remote.
 
@@ -25,7 +25,7 @@ git status --short --branch
 git rev-parse HEAD
 git rev-parse refs/remotes/origin/main
 node --version
-command -v flock git node rush
+command -v flock git node rush rushx python3
 ```
 
 Confirm the root is `/workspaces/odsp-web` and there are no unfinished Git operations. Use Linux with Node 24.2 or newer. Prepare runs `rush install` after Sync. Start on clean `main` or review the [Sync options](../README.md#sync-options) before running. Backups stay in the original Codespace. Do not reset the checkout.

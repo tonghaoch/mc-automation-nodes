@@ -1,6 +1,6 @@
 {
   "id": "02d93cf2-0820-4096-8ba7-bd31b9bb4e98",
-  "revision": 5, "version": 0.4, "last_node_id": 32, "last_link_id": 69,
+  "revision": 6, "version": 0.4, "last_node_id": 32, "last_link_id": 69,
   "nodes": [
     {
       "id": 1, "type": "FactoryLoadCodespace", "title": "Load ODSP-Web Codespace",
@@ -17,7 +17,7 @@
     {
       "id": 2, "type": "McSyncOdspWeb", "title": "Sync existing main",
       "pos": [10, 120], "size": [320, 245], "order": 1, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.5", "Node name for S&R": "McSyncOdspWeb" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.6", "Node name for S&R": "McSyncOdspWeb" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 1 },
         { "name": "branch", "type": "COMBO", "link": null, "widget": { "name": "branch" } },
@@ -35,7 +35,7 @@
     {
       "id": 14, "type": "McPrepareOdspWebDependencies", "title": "Prepare ODSP-Web Dependencies",
       "pos": [360, 120], "size": [340, 150], "order": 2, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.5", "Node name for S&R": "McPrepareOdspWebDependencies" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.6", "Node name for S&R": "McPrepareOdspWebDependencies" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 19 },
         { "name": "workspace", "type": "*", "link": 3 }
@@ -46,7 +46,7 @@
     {
       "id": 3, "type": "McDetectKillSwitches", "title": "Detect by alias",
       "pos": [770, 120], "size": [300, 170], "order": 3, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.5", "Node name for S&R": "McDetectKillSwitches" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.6", "Node name for S&R": "McDetectKillSwitches" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 2 },
         { "name": "workspace", "type": "*", "link": 20 },
@@ -136,7 +136,7 @@
     {
       "id": 10, "type": "McExecuteKillSwitches", "title": "Execute approved X-Killer",
       "pos": [2530, 80], "size": [360, 220], "order": 10, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.5", "Node name for S&R": "McExecuteKillSwitches" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.6", "Node name for S&R": "McExecuteKillSwitches" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 11 },
         { "name": "candidates", "type": "*", "link": 12 },
@@ -174,7 +174,7 @@
     {
       "id": 17, "type": "McCheckKsGraduation", "title": "Collect build, lint and test diagnostics",
       "pos": [2960, 80], "size": [360, 220], "order": 13, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.5", "Node name for S&R": "McCheckKsGraduation" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.6", "Node name for S&R": "McCheckKsGraduation" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 21 },
         { "name": "context", "type": "FILE", "link": 22 },
@@ -210,7 +210,7 @@
     {
       "id": 19, "type": "McCheckKsGraduation", "title": "Apply and validate 1",
       "pos": [3835, 80], "size": [360, 220], "order": 15, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.5", "Node name for S&R": "McCheckKsGraduation" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.6", "Node name for S&R": "McCheckKsGraduation" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 26 },
         { "name": "context", "type": "FILE", "link": 27 },
@@ -246,7 +246,7 @@
     {
       "id": 21, "type": "McCheckKsGraduation", "title": "Record findings 1",
       "pos": [4680, 80], "size": [360, 220], "order": 17, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.5", "Node name for S&R": "McCheckKsGraduation" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.6", "Node name for S&R": "McCheckKsGraduation" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 32 },
         { "name": "context", "type": "FILE", "link": 33 },
@@ -282,7 +282,7 @@
     {
       "id": 23, "type": "McCheckKsGraduation", "title": "Apply and validate 2",
       "pos": [5535, 80], "size": [360, 220], "order": 19, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.5", "Node name for S&R": "McCheckKsGraduation" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.6", "Node name for S&R": "McCheckKsGraduation" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 38 },
         { "name": "context", "type": "FILE", "link": 39 },
@@ -318,7 +318,7 @@
     {
       "id": 25, "type": "McCheckKsGraduation", "title": "Record findings 2",
       "pos": [6380, 80], "size": [360, 220], "order": 21, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.5", "Node name for S&R": "McCheckKsGraduation" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.6", "Node name for S&R": "McCheckKsGraduation" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 44 },
         { "name": "context", "type": "FILE", "link": 45 },
@@ -354,7 +354,7 @@
     {
       "id": 27, "type": "McCheckKsGraduation", "title": "Apply and validate 3",
       "pos": [7235, 80], "size": [360, 220], "order": 23, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.5", "Node name for S&R": "McCheckKsGraduation" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.6", "Node name for S&R": "McCheckKsGraduation" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 50 },
         { "name": "context", "type": "FILE", "link": 51 },
@@ -390,7 +390,7 @@
     {
       "id": 29, "type": "McCheckKsGraduation", "title": "Record findings 3",
       "pos": [8080, 80], "size": [360, 220], "order": 25, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.5", "Node name for S&R": "McCheckKsGraduation" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.6", "Node name for S&R": "McCheckKsGraduation" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 56 },
         { "name": "context", "type": "FILE", "link": 57 },
@@ -406,7 +406,7 @@
     {
       "id": 30, "type": "McCheckKsGraduation", "title": "Final validation",
       "pos": [8500, 80], "size": [360, 220], "order": 26, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.5", "Node name for S&R": "McCheckKsGraduation" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.6", "Node name for S&R": "McCheckKsGraduation" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 59 },
         { "name": "context", "type": "FILE", "link": 60 },
@@ -422,7 +422,7 @@
     {
       "id": 31, "type": "McPublishKsGraduation", "title": "Deliver verified patch or ADO draft",
       "pos": [8940, 80], "size": [360, 220], "order": 27, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.5", "Node name for S&R": "McPublishKsGraduation" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.6", "Node name for S&R": "McPublishKsGraduation" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 61 },
         { "name": "context", "type": "FILE", "link": 62 },

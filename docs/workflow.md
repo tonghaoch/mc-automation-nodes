@@ -78,3 +78,9 @@ Node 9 receives the detector's object, not the Agent's prose. Node 7 supplies th
 6. With Draft on, the [publisher](../nodes/graduate-killswitches/publish.mjs) derives the branch alias from the authenticated Azure DevOps identity, not the scan alias. It checks the staged and committed diff against the validated patch. It pushes `user/<alias>/graduate-ks-<run-id>` and requests a draft.
 
 The publisher reads back the remote tip and checks the active draft, author, refs, head, and absence of auto-complete. Delivery returns to clean local `main` after successful publication. A later failure can still leave a branch or PR behind. The pack does not merge, mark a PR ready, change rollout settings, or establish that a change is safe to deploy.
+
+## What counts as a test run
+
+Each validation looks for a new `common/temp/telemetry/telemetry_*.json` entry for `rush test --only <package>` and the exact `<package> (test)` operation. Skipped build dependencies do not invalidate an executed test. If the target itself was skipped or restored from cache, the program ignores the replayed output and runs `rushx _phase:test` once in that project after the dependency-aware Rush command succeeds. It never retries a failing test command as a cache hit.
+
+The [evidence reader](../nodes/check-ks-graduation/test-evidence.mjs) recognizes Jest `Tests:` totals and Heft `Tests finished:` summaries. It cross-checks a new or rewritten `jest-output/JUnit.xml` from the same project and invocation, or uses that report alone if the console has no summary. Only counts are retained. Missing, contradictory, failed or zero-pass results block delivery. The same rule applies after repairs and during the final check.

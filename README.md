@@ -11,7 +11,7 @@ Use the [pack skill template](example_workflows/killswitch-graduation.json) or t
 ## Prepare the Codespace
 
 1. In **Workflows > Settings > Node Packs**, add `tonghaoch/mc-automation-nodes`.
-2. Allow your `odsp-microsoft/odsp-web-codespaces` Codespace in Factory. Start on a clean `main` unless you enable the [Sync options](#sync-options). The nodes need Linux, `flock`, Git, Node 24.2 or later, and Rush.
+2. Allow your `odsp-microsoft/odsp-web-codespaces` Codespace in Factory. Start on a clean `main` unless you enable the [Sync options](#sync-options). The nodes need Linux, `flock`, Git, Node 24.2 or later, Rush, `rushx` and Python 3 for JUnit reports.
 3. Connect VS Code and run **Authenticate Azure DevOps**. Keep the session connected. Sync, Prepare and Graduate request the Codespace home for `~/ado-auth-helper`. They do not use your desktop Azure CLI login.
 
 ## Sync options
@@ -32,7 +32,7 @@ On a dirty branch other than `main`, enable **both** or Sync stops without stash
 3. At **Approval**, check the SHA and every GUID against the scan. The detector looks for named TypeScript wrappers around `KillSwitch.isActivated` with a literal GUID and direct `alias:` attribution. It does not prove ownership or rollout status. Approval includes sending affected source snapshots, diffs and diagnostics to the repair and review Agents as Factory files. Check each switch and the source scope before approval.
 4. To scan only, cancel at **Approval**. Cancel if the scan is empty or any target is uncertain. Approval applies to the entire list. Notes do not change it.
 5. Approve the list to rerun the scan at the same SHA and run X-Killer once per target project. The cleanup Agent checks for orphaned code, styles and tests even on a green build. Each repair is applied by a program and reviewed independently. After at most three repair rounds, final validation must pass before delivery.
-6. Review **Validation results**, **Verification and cleanup evidence** and **Review patch**. Check any uncertain references outside the supplied projects. A green build cannot prove that every unreachable path is gone.
+6. Review **Validation results**, **Verification and cleanup evidence** and **Review patch**. Each test check records the target Rush result, the command that ran the tests, the count source and totals. Check any uncertain references outside the supplied projects. A green build cannot prove that every unreachable path is gone.
 
 With publication off, the edits remain uncommitted on `ks-preview/<run-id>`. Preserve them manually or enable both Sync options for the next run.
 

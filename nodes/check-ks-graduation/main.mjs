@@ -1,8 +1,8 @@
 import { join } from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
 import { command, requireThat, runNode } from './workspace.mjs';
 import { assertCurrent, digest, handoff, inspect, readJson, rounds } from './patch.mjs';
 import { applyEdits, snapshot } from './repair.mjs';
+import { runProjectTests } from './test-evidence.mjs';
 
 function validate(repo, state, exec, final = false) {
   const patch = inspect(repo, state);
@@ -19,19 +19,16 @@ function validate(repo, state, exec, final = false) {
     if (!error.diagnostic || !/whitespace|blank line at EOF/i.test(error.diagnostic)) throw error;
     state.failures.push({ label: 'git diff --check', error: error.message, diagnostic: error.diagnostic });
   }
-  function check(cwd, exe, args, name) {
-    const label = `${exe} ${args.join(' ')}`;
-    console.log(`${name}: ${label}`);
+  function check(name, action) {
+    let label;
+    function run(cwd, exe, args) {
+      label = `${exe} ${args.join(' ')}`;
+      console.log(`${name}: ${label}`);
+      return exec(cwd, exe, args, { label, diagnostics: true });
+    }
     try {
-      const output = stripVTControlCharacters(exec(cwd, exe, args, { label, diagnostics: true }));
-      const result = { name, label };
-      if (args[0] === 'test') {
-        const totals = output.split(/\r?\n/).filter(line => /\bTests: /i.test(line));
-        requireThat(totals.some(line => /\b[1-9]\d* passed\b/i.test(line)) &&
-          !totals.some(line => /\b[1-9]\d* failed\b/i.test(line)), `No clean passing test count reported for ${name}.`);
-        result.totals = totals.flatMap(line => line.match(/\b\d+ (?:passed|failed|skipped|total)\b/gi) ?? []);
-      }
-      state.checks.push(result);
+      const evidence = action(run);
+      state.checks.push({ name, label, ...evidence });
       return true;
     } catch (error) {
       if (!error.diagnostic) throw error;
@@ -42,9 +39,10 @@ function validate(repo, state, exec, final = false) {
   for (const [name, folder] of patch.projects) {
     const pkg = JSON.parse(repo.git('show', `${sha}:${folder}/package.json`));
     requireThat(pkg.name === name && pkg.scripts?.['_phase:test'], `No verified Rush test phase for ${name}.`);
-    if (!check(repo.dir, 'rush', ['build', '-t', name], name)) continue;
-    if (pkg.scripts.lint) check(join(repo.dir, folder), 'rushx', ['lint'], name);
-    check(repo.dir, 'rush', ['test', '-o', name, '--include-phase-deps', '--verbose'], name);
+    const project = join(repo.dir, folder);
+    if (!check(name, run => { run(repo.dir, 'rush', ['build', '-t', name]); })) continue;
+    if (pkg.scripts.lint) check(name, run => { run(project, 'rushx', ['lint']); });
+    check(name, run => runProjectTests(repo.dir, project, name, run));
   }
   assertCurrent(repo, state);
   if (final) {

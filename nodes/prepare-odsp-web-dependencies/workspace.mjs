@@ -67,7 +67,7 @@ export function command(cwd, executable, args, { allowEmpty = false, label = exe
     throw error;
   }
   if (!capture) return;
-  return executable === 'rush' ? `${result.stdout}\n${result.stderr}` : result.stdout;
+  return executable === 'rush' || executable === 'rushx' ? `${result.stdout}\n${result.stderr}` : result.stdout;
 }
 
 export function checkout(dir, codespace, runId, execute = command) {

@@ -65,6 +65,10 @@ function fixture(t, failure) {
   const before = repo.head();
   const { workspace } = sync(repo, { branch: 'main' });
   assert.notEqual(before, workspace.sha);
+  const telemetry = join(dir, 'common/temp/telemetry');
+  mkdirSync(telemetry, { recursive: true });
+  write('.git/info/exclude', 'common/temp/\n');
+  let testRun = 0;
   const { candidates, evidence } = detect(repo, { workspace, alias: 'alex' }, base);
   assert.deepEqual(JSON.parse(readFileSync(evidence.path)), candidates);
   const inputs = { candidates, approved_targets: structuredClone(candidates), create_pr: false };
@@ -106,7 +110,14 @@ function fixture(t, failure) {
       if (failure !== 'no staging') repo.git('add', '.');
       return ids.map(id => `Test-GridKillSwitch -KillSwitchId "${id}" -Global`).join('\n');
     }
-    return 'Tests:  2 passed, 2 total';
+    if (args[0] === 'test') {
+      writeFileSync(join(telemetry, `telemetry_${++testRun}.json`), JSON.stringify([{
+        name: 'test', result: 'Succeeded', extraData: { '--only': args[2] },
+        operationResults: { [`${args[2]} (test)`]: { result: 'SUCCESS', wasExecutedOnThisMachine: true } }
+      }]));
+      return '[test:jest] Tests finished:\n[test:jest]   Successes: 2\n[test:jest]   Failures: 0\n[test:jest]   Total: 2';
+    }
+    return '';
   };
   return { repo, inputs, calls, execute, base, write, ado };
 }
@@ -503,9 +514,9 @@ for (const failure of ['skipped GUID', 'failed tests', 'zero tests', 'unapproved
     const { repo, inputs, base, execute, calls, write, ado } = fixture(t);
     await assert.rejects(graduate(repo, { ...inputs, create_pr: true }, base, (cwd, exe, args) => {
       if (args[0] === 'test' && failure === 'failed tests') throw new Error('test failed');
+      const result = execute(cwd, exe, args);
       if (args[0] === 'test' && failure === 'zero tests') return 'Tests: 0 passed';
       if (args[0] === 'test' && failure === 'mixed result') return 'Tests: 1 failed, 2 passed';
-      const result = execute(cwd, exe, args);
       if (args[0] === 'ks-killer' && failure === 'incomplete save') return 'Graduated 2 KS successfully.\nError: could not save';
       if (args[0] === 'ks-killer' && failure === 'skipped GUID') write(file, source.replace(/^export function first.*$/m, ''));
       if (args[0] === 'ks-killer' && failure === 'unapproved removal') write(file, '');
@@ -559,7 +570,7 @@ function checkTemplate(template) {
   assert.ok(Buffer.byteLength(JSON.stringify(graph)) <= 65536);
   for (const n of graph.nodes.filter(n => n.properties.aux_id)) {
     assert.equal(n.properties.aux_id, 'tonghaoch/mc-automation-nodes');
-    assert.equal(n.properties.ver, 'v0.0.5');
+    assert.equal(n.properties.ver, 'v0.0.6');
     assert.deepEqual(sourceOf(n.id, 'codespace'), ['FactoryLoadCodespace', 'CODESPACE']);
   }
   const syncDefinition = JSON.parse(readFileSync('nodes/sync-odsp-web/node.json'));
