@@ -11,8 +11,19 @@ Use the [pack skill template](example_workflows/killswitch-graduation.json) or t
 ## Prepare the Codespace
 
 1. In **Workflows > Settings > Node Packs**, add `tonghaoch/mc-automation-nodes`.
-2. Allow your `odsp-microsoft/odsp-web-codespaces` Codespace in Factory. Start on a clean `main`. The nodes need Linux, `flock`, Git, Node 24.2 or later, and Rush.
+2. Allow your `odsp-microsoft/odsp-web-codespaces` Codespace in Factory. Start on a clean `main` unless you enable the [Sync options](#sync-options). The nodes need Linux, `flock`, Git, Node 24.2 or later, and Rush.
 3. Connect VS Code and run **Authenticate Azure DevOps**. Keep the session connected. Sync, Prepare and Graduate request the Codespace home for `~/ado-auth-helper`. They do not use your desktop Azure CLI login.
+
+## Sync options
+
+Both switches on **Sync existing main** default to off. They apply before scanning, even if you later cancel at Approval.
+
+| Option | When enabled |
+| --- | --- |
+| `allow_switch_to_main` | Switch from any local branch to the existing local `main` without forcing the checkout. |
+| `stash_changes` | Save staged, unstaged and untracked changes in a local Git stash and clear them from the checkout. Ignored files are excluded. |
+
+On a dirty branch other than `main`, enable **both** or Sync stops without stashing. Sync never deletes the original branch, resets local commits or automatically restores a stash. The `stash_sha` output identifies the backup, or is empty if none was needed. See [restore a backup](docs/troubleshooting.md#restore-a-backup).
 
 ## Run the template
 
@@ -22,7 +33,7 @@ Use the [pack skill template](example_workflows/killswitch-graduation.json) or t
 4. To scan only, cancel at **Approval**. Cancel if the scan is empty or any target is uncertain. Approval applies to the entire list. Notes do not change it.
 5. To run X-Killer, approve the list. Graduate repeats the scan at the same SHA, runs X-Killer by project, and checks the diff, builds, and tests. Review the patch and validation results.
 
-With publication off, the edits remain uncommitted on `ks-preview/<run-id>`. Preserve them before returning to clean `main` for another run.
+With publication off, the edits remain uncommitted on `ks-preview/<run-id>`. Preserve them manually or enable both Sync options for the next run.
 
 To publish, turn on **Publish ADO draft after approval** before starting a new run. Approval then also authorizes a commit, a push to `user/<alias>/graduate-ks-<run-id>`, and an Azure DevOps draft PR targeting `main`. Graduate checks the draft and its head before returning to `main`. It never merges the PR or changes rollout settings.
 

@@ -1,18 +1,27 @@
 {
   "name": "McSyncOdspWeb",
   "display_name": "Sync ODSP-Web",
-  "description": "Fast-forward clean main in the existing ODSP-Web Codespace checkout.",
+  "description": "Fast-forward clean main. Optionally stash local work and switch to the existing main branch before syncing.",
   "category": "ODSP/Web",
   "python_module": "custom_nodes.mc_odsp_automation_nodes",
   "output_node": false,
   "inputs": {
     "codespace": { "name": "codespace", "type": "CODESPACE" },
-    "branch": { "name": "branch", "type": "COMBO", "options": ["main"], "default": "main" }
+    "branch": { "name": "branch", "type": "COMBO", "options": ["main"], "default": "main" },
+    "allow_switch_to_main": {
+      "name": "allow_switch_to_main", "type": "BOOLEAN", "default": false,
+      "tooltip": "Allow switching from any local branch to existing main. Never force a checkout."
+    },
+    "stash_changes": {
+      "name": "stash_changes", "type": "BOOLEAN", "default": false,
+      "tooltip": "Back up staged, unstaged and untracked files in a local Git stash before clearing them. Excludes ignored files. No automatic restore."
+    }
   },
   "outputs": [
     { "index": 0, "name": "workspace", "type": "*", "is_list": false },
     { "index": 1, "name": "sha", "type": "STRING", "is_list": false },
-    { "index": 2, "name": "branch", "type": "STRING", "is_list": false }
+    { "index": 2, "name": "branch", "type": "STRING", "is_list": false },
+    { "index": 3, "name": "stash_sha", "type": "STRING", "is_list": false }
   ],
   "hidden": {
     "factory": {

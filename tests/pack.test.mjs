@@ -46,7 +46,7 @@ function fixture(t, failure) {
   const repo = checkout(dir, space, 'run-1', (cwd, exe, args, opts) => {
     calls.push(args);
     if (args[0] === 'remote') return args.includes('--push') ? canonical : optimized;
-    if (['fetch', 'merge', 'ls-remote', 'push'].includes(args[0])) {
+    if (['fetch', 'merge', 'ls-remote', 'push'].includes(args[0]) || (args[0] === 'switch' && args.includes('--no-guess'))) {
       assert.equal(opts.url, args[0] === 'push' ? canonical : optimized);
       assert.ok(!args.join(' ').includes('fixture-token'));
       opts = { ...opts, token: 'fixture-token' };
@@ -97,6 +97,92 @@ function fixture(t, failure) {
   };
   return { repo, inputs, calls, execute, base, write, ado };
 }
+
+test('Sync requires both permissions off main and preserves staged, unstaged and untracked work', t => {
+  const { repo, write, calls } = fixture(t);
+  const branch = 'feature/unfinished';
+  repo.git('switch', '-c', branch);
+  write('.git/info/exclude', 'ignored.tmp\n');
+  write('ignored.tmp', 'untouched');
+  write(file, 'staged\n');
+  repo.git('add', file);
+  write(file, 'unstaged\n');
+  write('notes.txt', 'untracked');
+  const dirty = repo.git('status', '--porcelain');
+  const options = { branch: 'main', allow_switch_to_main: true, stash_changes: true };
+  calls.length = 0;
+  assert.throws(() => sync(repo, { branch: 'main' }), /main/);
+  assert.throws(() => sync(repo, { ...options, allow_switch_to_main: false }), /main/);
+  assert.throws(() => sync(repo, { ...options, stash_changes: false }), /not clean/);
+  assert.throws(() => sync(repo, { ...options, stash_changes: 'false' }), /boolean/);
+  assert.equal(repo.branch(), branch);
+  assert.equal(repo.git('status', '--porcelain'), dirty);
+  assert.ok(!calls.some(([cmd]) => ['stash', 'switch', 'fetch'].includes(cmd)));
+
+  const result = sync(repo, options);
+  assert.equal(result.workspace.branch, 'main');
+  assert.equal(repo.branch(), 'main');
+  assert.equal(repo.git('status', '--porcelain'), '');
+  assert.equal(readFileSync(join(repo.dir, 'ignored.tmp'), 'utf8'), 'untouched');
+  assert.equal(result.stash_sha, repo.git('rev-parse', 'refs/stash').trim());
+  assert.match(repo.git('stash', 'list'), /run-1/);
+  repo.git('switch', branch);
+  repo.git('stash', 'apply', '--index', result.stash_sha);
+  assert.equal(repo.git('status', '--porcelain'), dirty);
+  assert.equal(repo.git('show', `:${file}`), 'staged\n');
+  assert.equal(readFileSync(join(repo.dir, file), 'utf8'), 'unstaged\n');
+  assert.equal(readFileSync(join(repo.dir, 'notes.txt'), 'utf8'), 'untracked');
+});
+
+test('Sync can stash on main or switch a clean preview independently without replacing a previous stash', t => {
+  const { repo, write } = fixture(t);
+  write('draft.txt', 'first');
+  const first = sync(repo, { branch: 'main', stash_changes: true });
+  assert.equal(repo.git('show', `${first.stash_sha}^3:draft.txt`), 'first');
+  repo.git('switch', '-c', 'ks-preview/previous');
+  const next = sync(repo, { branch: 'main', allow_switch_to_main: true });
+  assert.equal(next.stash_sha, '');
+  assert.equal(repo.branch(), 'main');
+  assert.equal(repo.git('rev-parse', 'refs/stash').trim(), first.stash_sha);
+});
+
+test('Sync stops before switching on an unfinished operation, a failed stash, or detached HEAD', t => {
+  const { repo, write, calls } = fixture(t);
+  const options = { branch: 'main', allow_switch_to_main: true, stash_changes: true };
+  repo.git('switch', '--detach');
+  assert.throws(() => sync(repo, options), /local branch/);
+  repo.git('switch', '-c', 'work');
+  write('notes.txt', 'keep');
+  calls.length = 0;
+  const offline = { ...repo, authenticatedGit: () => { throw new Error('fetch failed'); } };
+  assert.throws(() => sync(offline, options), /fetch failed/);
+  assert.equal(repo.branch(), 'work');
+  assert.equal(readFileSync(join(repo.dir, 'notes.txt'), 'utf8'), 'keep');
+  const failing = { ...repo, git: (cmd, ...args) => {
+    if (cmd === 'stash') throw new Error('stash failed');
+    return repo.git(cmd, ...args);
+  } };
+  assert.throws(() => sync(failing, options), /stash failed/);
+  assert.ok(!calls.some(([cmd]) => ['stash', 'switch'].includes(cmd)));
+  calls.length = 0;
+  write('.git/MERGE_HEAD', repo.head());
+  assert.throws(() => sync(repo, options), /MERGE_HEAD/);
+  assert.equal(repo.branch(), 'work');
+  assert.equal(readFileSync(join(repo.dir, 'notes.txt'), 'utf8'), 'keep');
+  assert.ok(!calls.some(([cmd]) => ['stash', 'switch', 'fetch'].includes(cmd)));
+});
+
+test('Sync refuses to overwrite ignored files when switching and keeps the backup if switching fails', t => {
+  const { repo, write } = fixture(t);
+  repo.git('switch', '-c', 'older', 'HEAD^');
+  write('.git/info/exclude', 'rush.json\n');
+  write('rush.json', 'ignored local settings');
+  write('notes.txt', 'saved before switch');
+  assert.throws(() => sync(repo, { branch: 'main', allow_switch_to_main: true, stash_changes: true }), /git switch failed/);
+  assert.equal(repo.branch(), 'older');
+  assert.equal(readFileSync(join(repo.dir, 'rush.json'), 'utf8'), 'ignored local settings');
+  assert.equal(repo.git('show', 'refs/stash^3:notes.txt'), 'saved before switch');
+});
 
 test('one fast-forward, direct argument and inline attribution, approval, local patch only', async t => {
   const { repo, inputs, calls, execute, base } = fixture(t);
@@ -220,8 +306,16 @@ function checkTemplate(template) {
   assert.deepEqual(sourceOf(14, 'workspace'), ['McSyncOdspWeb', 'workspace']);
   for (const id of [2, 14, 3, 10]) {
     assert.equal(node(id).properties.aux_id, 'tonghaoch/mc-automation-nodes');
-    assert.equal(node(id).properties.ver, 'v1.1.0');
+    assert.equal(node(id).properties.ver, 'v0.0.3');
   }
+  const syncDefinition = JSON.parse(readFileSync('nodes/sync-odsp-web/node.json'));
+  for (const name of ['allow_switch_to_main', 'stash_changes']) {
+    assert.equal(syncDefinition.inputs[name].default, false);
+    assert.equal(node(2).inputs.find(i => i.name === name).link, null);
+  }
+  assert.deepEqual(node(2).inputs.map(i => i.name), Object.keys(syncDefinition.inputs));
+  assert.deepEqual(node(2).widgets_values, ['main', false, false]);
+  assert.deepEqual(node(2).outputs.map(o => o.name), syncDefinition.outputs.map(o => o.name));
   const inline = template.endsWith('-inline');
   assert.deepEqual(sourceOf(5, 'skills'), [inline ? 'FactoryLoadSkillText' : 'FactoryLoadSkill', 'SKILLS']);
   assert.equal(node(4).widgets_values[0], inline ? readFileSync('skills/ks-analysis/SKILL.md', 'utf8')

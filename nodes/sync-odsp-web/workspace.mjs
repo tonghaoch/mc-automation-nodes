@@ -36,7 +36,7 @@ export function command(cwd, executable, args, { allowEmpty = false, label = exe
       requireThat(fetchUrls.includes(url), 'Unexpected ODSP-Web destination.');
       env.MC_ADO_HEADER = `Authorization: Bearer ${token ?? adoToken()}`;
       flags.push(`--config-env=http.${url}.extraHeader=MC_ADO_HEADER`);
-      if (args[0] === 'merge') env.GIT_NO_LAZY_FETCH = '0';
+      if (args[0] === 'merge' || args[0] === 'switch') env.GIT_NO_LAZY_FETCH = '0';
     }
     args = [...flags, ...args];
   }
@@ -59,7 +59,7 @@ export function checkout(dir, codespace, runId, execute = command) {
     /^[a-zA-Z0-9-]+$/.test(runId ?? ''), 'Expected Load Codespace and a Factory run ID.');
   const git = (...args) => execute(dir, 'git', args, { label: `git ${args[0]}`, allowEmpty: args[0] === 'grep' });
   const head = () => git('rev-parse', '--verify', 'HEAD').trim();
-  const branch = () => git('symbolic-ref', '--short', 'HEAD').trim();
+  const branch = () => git('branch', '--show-current').trim();
   function verifyRepo() {
     requireThat(realpathSync(dir) === dir && realpathSync(join(dir, '.git')) === join(dir, '.git') &&
       realpathSync(git('rev-parse', '--show-toplevel').trim()) === dir, 'Expected the primary ODSP-Web checkout.');
@@ -79,10 +79,11 @@ export function checkout(dir, codespace, runId, execute = command) {
     const url = args[0] === 'push' ? pushUrl : fetchUrl;
     return execute(dir, 'git', args, { label: `git ${args[0]}`, url, token });
   }
+  const isDirty = () => Boolean(git('status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none'));
   function clean(expectedBranch, expectedSha) {
     verifyRepo();
     requireThat(branch() === expectedBranch && head() === expectedSha, 'Branch or SHA changed. Stop and review the checkout.');
-    requireThat(!git('status', '--porcelain=v1', '--untracked-files=all'), 'Checkout is not clean. Preserve your work before retrying.');
+    requireThat(!isDirty(), 'Checkout is not clean. Preserve your work before retrying.');
   }
   function workspace() {
     const sha = head();
@@ -94,7 +95,7 @@ export function checkout(dir, codespace, runId, execute = command) {
   function verify(expected) {
     requireThat(isDeepStrictEqual(workspace(), expected), 'Workspace or SHA changed. Run a fresh scan.');
   }
-  return { dir, git, authenticatedGit, head, branch, clean, workspace, verify, verifyRepo, runId };
+  return { dir, git, authenticatedGit, head, branch, isDirty, clean, workspace, verify, verifyRepo, runId };
 }
 
 export async function runNode(action) {

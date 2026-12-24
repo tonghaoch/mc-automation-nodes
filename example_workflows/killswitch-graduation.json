@@ -1,6 +1,6 @@
 {
   "id": "d054baae-a6db-4d25-92ee-33a343e04c10",
-  "revision": 2, "version": 0.4, "last_node_id": 14, "last_link_id": 20,
+  "revision": 3, "version": 0.4, "last_node_id": 14, "last_link_id": 20,
   "nodes": [
     {
       "id": 1, "type": "FactoryLoadCodespace", "title": "Load ODSP-Web Codespace",
@@ -16,23 +16,26 @@
     },
     {
       "id": 2, "type": "McSyncOdspWeb", "title": "Sync existing main",
-      "pos": [10, 120], "size": [280, 170], "order": 1, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v1.1.0", "Node name for S&R": "McSyncOdspWeb" },
+      "pos": [10, 120], "size": [320, 245], "order": 1, "mode": 0, "flags": {},
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.3", "Node name for S&R": "McSyncOdspWeb" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 1 },
-        { "name": "branch", "type": "COMBO", "link": null, "widget": { "name": "branch" } }
+        { "name": "branch", "type": "COMBO", "link": null, "widget": { "name": "branch" } },
+        { "name": "allow_switch_to_main", "type": "BOOLEAN", "link": null, "widget": { "name": "allow_switch_to_main" } },
+        { "name": "stash_changes", "type": "BOOLEAN", "link": null, "widget": { "name": "stash_changes" } }
       ],
       "outputs": [
         { "name": "workspace", "type": "*", "links": [3] },
         { "name": "sha", "type": "STRING", "links": [] },
-        { "name": "branch", "type": "STRING", "links": [] }
+        { "name": "branch", "type": "STRING", "links": [] },
+        { "name": "stash_sha", "type": "STRING", "links": [] }
       ],
-      "widgets_values": ["main"]
+      "widgets_values": ["main", false, false]
     },
     {
       "id": 14, "type": "McPrepareOdspWebDependencies", "title": "Prepare ODSP-Web Dependencies",
       "pos": [360, 120], "size": [340, 150], "order": 2, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v1.1.0", "Node name for S&R": "McPrepareOdspWebDependencies" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.3", "Node name for S&R": "McPrepareOdspWebDependencies" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 19 },
         { "name": "workspace", "type": "*", "link": 3 }
@@ -43,7 +46,7 @@
     {
       "id": 3, "type": "McDetectKillSwitches", "title": "Detect by alias",
       "pos": [770, 120], "size": [300, 170], "order": 3, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v1.1.0", "Node name for S&R": "McDetectKillSwitches" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.3", "Node name for S&R": "McDetectKillSwitches" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 2 },
         { "name": "workspace", "type": "*", "link": 20 },
@@ -128,7 +131,7 @@
     {
       "id": 10, "type": "McGraduateKillSwitches", "title": "X-Killer and validation",
       "pos": [2530, 80], "size": [360, 220], "order": 10, "mode": 0, "flags": {},
-      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v1.1.0", "Node name for S&R": "McGraduateKillSwitches" },
+      "properties": { "aux_id": "tonghaoch/mc-automation-nodes", "ver": "v0.0.3", "Node name for S&R": "McGraduateKillSwitches" },
       "inputs": [
         { "name": "codespace", "type": "CODESPACE", "link": 11 },
         { "name": "candidates", "type": "*", "link": 12 },

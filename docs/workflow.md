@@ -34,7 +34,9 @@ The four programs use the existing primary checkout. They write evidence and pat
 
 ## What Sync guarantees
 
-[Sync](../nodes/sync-odsp-web/main.mjs) checks the repository and clean `main`, fetches remote `main`, and refuses divergence or a local branch ahead of the fetched commit. It advances only by fast-forward. It returns a `workspace` containing `repository`, `codespace`, `runId`, `branch`, and `sha`.
+[Sync](../nodes/sync-odsp-web/main.mjs) checks the repository, local branch and Git operation state before changing anything. The [optional switches](../README.md#sync-options) allow a local stash and a switch to the existing `main`, in that order. Neither is implicit. A missing local `main`, detached HEAD or unfinished Git operation blocks both actions.
+
+Before stashing or switching, Sync fetches remote `main` and refuses a local `main` that is ahead or has diverged. It rechecks the original branch and commits after the fetch. Only a clean `main` advances by fast-forward. Sync returns a `workspace` containing `repository`, `codespace`, `runId`, `branch`, and `sha`. The separate `stash_sha` output does not change the workspace or approval payload.
 
 [Prepare](../nodes/prepare-odsp-web-dependencies/main.mjs) verifies that workspace before and after `rush install`. Only a successful install on the same clean `main` returns the workspace to Detect. Detect and Graduate [verify the workspace](../nodes/sync-odsp-web/workspace.mjs) against the current checkout and local `origin/main`. They do not fetch a newer base after approval. The SHA identifies the scanned snapshot, not a promise that remote `main` has stopped moving.
 

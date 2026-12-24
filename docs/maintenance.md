@@ -8,11 +8,11 @@ Use one release tag for the repository. Workflows can use individual nodes from 
 git clone https://github.com/tonghaoch/mc-automation-nodes.git
 cd mc-automation-nodes
 git status --short --branch
-git rev-parse 'v1.0.0^{commit}'
+git rev-parse 'v0.0.3^{commit}'
 node --version
 ```
 
-The `v1.0.0` commit is `a26958865b638291aab3f67f9997a17561337eb9`. The default branch is `master`. Documentation on `master` can be newer than the release. Use Node 24.2 or newer, npm, and Git for local development.
+The default branch is `master`. Documentation on `master` can be newer than the release. Use Node 24.2 or newer, npm, and Git for local development.
 
 ## Edit the source, not its copies
 
@@ -41,13 +41,13 @@ git status --short
 node -e "for(const name of ['killswitch-graduation','killswitch-graduation-inline']) { const g=require('./example_workflows/'+name+'.json'); console.log(name,g.nodes.length,g.links.length); for(const n of g.nodes) if(n.properties.aux_id || n.type.startsWith('FactoryLoadSkill')) console.log(n.type,n.properties.aux_id,n.properties.ver) }"
 ```
 
-For `v1.1.0`, expect 14 nodes, 20 links and four program references per template. Keep the inline skill text in sync with `SKILL.md`. Check that node 7 defaults to `false` and feeds both the question and `create_pr`. Keep the Agent's repository input disconnected.
+For `v0.0.3`, expect 14 nodes, 20 links and four program references per template. Keep the inline skill text in sync with `SKILL.md`. Both Sync switches must default to `false`. Check that node 7 defaults to `false` and feeds both the question and `create_pr`. Keep the Agent's repository input disconnected.
 
 The [tests](../tests/pack.test.mjs) use temporary Git repositories and simulate Rush and Azure DevOps. They cover stale or modified approvals, failed checks, incomplete removals, and uncertain publication. They do not prove worker startup, live authentication, a real X-Killer change, or PR creation.
 
 ## Upgrade a release
 
-1. Choose a new version for a behavior change. Update all four program versions in both templates together. If the repository moves, update all `aux_id` values, the skill path, and the installation instructions.
+1. Increment only the patch number by default (for example, `v0.0.3` to `v0.0.4`). Change the minor or major version only on explicit request. Update all four program versions in both templates together. If the repository moves, update all `aux_id` values, the skill path, and the installation instructions.
 2. Review the diff and test the exact candidate. With release authorization, publish a new version tag. Never move an existing release tag to ship a fix.
 3. In Factory, check the release and the resolved commit. Compare the template with the saved graph. Updating a template does not migrate a saved graph.
 4. Preserve the saved graph's identity, alias, Codespace settings, and approval wiring. Back up its current text privately. Check the candidate before saving. If the saved revision changed, compare edits before replacing it.

@@ -27,6 +27,16 @@ To isolate a failure, compare with a previously working read-only job on the sam
 | Empty or ambiguous scan | Check the alias and [supported patterns](workflow.md). Cancel at approval. Review unsupported forms separately. |
 | Stale approval or changed SHA | Stop. Reconcile workspace changes, then start a fresh scan and review it again. |
 
+## Restore a backup
+
+If Sync stashed your work, the backup remains in the same Codespace even if the switch or a later step failed. Wait for the run to stop. Check `git status --short --branch` and preserve any new edits before switching branches. Find the entry marked `ODSP-Web Sync <run-id>` and its original branch:
+
+```sh
+git stash list --format='%H %s'
+```
+
+Use the exact `stash_sha` or matching full hash, not a moving `stash@{0}`. On the original branch with a clean checkout, run `git stash apply --index <sha>` to restore the staged state as well as working files. Inspect the result before doing anything else. If there are conflicts, resolve them manually. Applying does not drop the backup.
+
 ## X-Killer, validation, or publication fails
 
 Inspect the checkout before changing anything:
