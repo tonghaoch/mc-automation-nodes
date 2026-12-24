@@ -1,0 +1,21 @@
+{
+  "name": "McPrepareOdspWebDependencies",
+  "display_name": "Prepare ODSP-Web Dependencies",
+  "description": "Run rush install against the synchronized lockfile and return the same clean main workspace.",
+  "category": "ODSP/Web",
+  "python_module": "custom_nodes.mc_odsp_automation_nodes",
+  "output_node": false,
+  "inputs": {
+    "codespace": { "name": "codespace", "type": "CODESPACE" },
+    "workspace": { "name": "workspace", "type": "*" }
+  },
+  "outputs": [
+    { "index": 0, "name": "workspace", "type": "*", "is_list": false }
+  ],
+  "hidden": {
+    "factory": {
+      "kind": "program", "effects": "writes", "minutes": 180, "signIns": ["azure-cli"],
+      "command": ["flock", "-n", "-E", "75", "/workspaces/odsp-web/.git", "node", "main.mjs"]
+    }
+  }
+}

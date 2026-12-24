@@ -6,7 +6,7 @@ Open **Job History**. Find the first failed node, not a skipped preview. Record 
 
 - If the pack is missing, check the signed-in account's access and **Settings > Node Packs**. Repository visibility and installation in a particular account are separate checks.
 - If a node shows `UNKNOWN`, refresh the page after adding the pack. Reopen the saved graph. Check the release tag and the node's `properties.aux_id` and `properties.ver` before editing any placeholder.
-- If the skill is missing, check its full repository path. Changing the three program references alone does not change **Load Skill**.
+- If the skill is missing, check its full repository path. Changing the program references alone does not change **Load Skill**. If the Worker rejects `params.job.skills[0].name`, use `killswitch-graduation-inline`.
 
 ## The Codespace loads but the first job fails
 
@@ -22,6 +22,7 @@ To isolate a failure, compare with a previously working read-only job on the sam
 | Unexpected origin or Git transport overrides | Verify the checkout belongs to the intended project. Compare the configuration with the [repository checks](../nodes/sync-odsp-web/workspace.mjs). Do not rewrite a remote just to pass a check. |
 | Busy lock, dirty tree, or wrong branch | Identify the active operation or prior preview. Wait for the owner or preserve the existing work. Do not delete locks or discard changes. |
 | Local `main` ahead or diverged | Compare local and remote history. Resolve ownership of unpublished commits before another run. Sync never force-resets `main`. |
+| `rush install` failed | Check the Codespace feed sign-in and other Rush processes. Inspect the checkout and diagnose `rush install` at the synchronized SHA before retrying. Prepare does not update the lockfile or clean up changes. |
 | Missing `ts-morph` or Rush | Verify dependencies in the product checkout. Installing this pack's development dependencies elsewhere does not prepare the Codespace. |
 | Empty or ambiguous scan | Check the alias and [supported patterns](workflow.md). Cancel at approval. Review unsupported forms separately. |
 | Stale approval or changed SHA | Stop. Reconcile workspace changes, then start a fresh scan and review it again. |

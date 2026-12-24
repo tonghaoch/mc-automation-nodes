@@ -27,7 +27,7 @@ export function adoToken() {
   return token;
 }
 
-export function command(cwd, executable, args, { allowEmpty = false, label = executable, url, token } = {}) {
+export function command(cwd, executable, args, { allowEmpty = false, label = executable, url, token, capture = true } = {}) {
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', GIT_OPTIONAL_LOCKS: '0',
     ADO_AUTH_SOURCE: 'adoHelper', CI: 'true', NO_COLOR: '1' };
   if (executable === 'git') {
@@ -41,15 +41,16 @@ export function command(cwd, executable, args, { allowEmpty = false, label = exe
     args = [...flags, ...args];
   }
   const result = spawnSync(executable, args, {
-    cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], env
+    cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'ignore', env
   });
   if (result.error) throw new Error(`${label}: ${result.error.code}`);
   if (allowEmpty && result.status === 1 && !result.stdout && !result.stderr) return '';
   if (result.status !== 0) {
-    const reason = /authentication failed|could not read Username|TF401019|unauthorized/i.test(result.stderr)
+    const reason = /authentication failed|could not read Username|TF401019|unauthorized/i.test(result.stderr ?? '')
       ? ' Check the Codespace Azure DevOps sign-in and repository access.' : '';
     throw new Error(`${label} failed (${result.signal ?? result.status}).${reason}`);
   }
+  if (!capture) return;
   return executable === 'rush' ? `${result.stdout}\n${result.stderr}` : result.stdout;
 }
 

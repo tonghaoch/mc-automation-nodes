@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert';
 
 // Factory ships only the selected node's folder, not the repository root.
 for (const [source, destinations] of [
-  ['sync-odsp-web/workspace.mjs', ['detect-killswitches', 'graduate-killswitches']],
+  ['sync-odsp-web/workspace.mjs', ['prepare-odsp-web-dependencies', 'detect-killswitches', 'graduate-killswitches']],
   ['detect-killswitches/scan.mjs', ['graduate-killswitches']]
 ]) {
   const content = readFileSync(`nodes/${source}`, 'utf8');

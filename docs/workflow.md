@@ -1,12 +1,14 @@
 # How the KillSwitch workflow works
 
-The [v1.0.0 graph](../example_workflows/killswitch-graduation.json) separates three decisions. The detector identifies candidates. The Agent explains the evidence. A person decides whether X-Killer may act on that exact list.
+The [pack skill](../example_workflows/killswitch-graduation.json) and [inline](../example_workflows/killswitch-graduation-inline.json) graphs separate three decisions. The detector identifies candidates. The Agent explains the evidence. A person decides whether X-Killer may act on that exact list.
 
 ```mermaid
 flowchart LR
     CS["1 Load Codespace"] --> S["2 Sync existing main"]
     CS --> D["3 Detect by alias"]
-    S -->|workspace| D
+    CS --> Install["14 Prepare ODSP-Web Dependencies"]
+    S -->|workspace| Install
+    Install -->|workspace| D
     D -->|evidence file| A["5 Review evidence only"]
     K["4 KS analysis rules"] --> A
     CS --> A
@@ -28,13 +30,13 @@ flowchart LR
 
 Selecting a Codespace picks a machine. Giving an Agent a repository as `code` requests a checkout for that job. Two Agents on one machine need not share a checkout. The template leaves `code` disconnected and sends only `candidates.json` and the [analysis skill](../skills/ks-analysis/SKILL.md) to the Agent.
 
-The three programs use the existing primary checkout. They write evidence and patches to temporary output files, not into the source tree. A temporary job directory is not a substitute for the checkout. The skill describes how to read evidence. It does not grant Git access, approve targets, or publish a PR.
+The four programs use the existing primary checkout. They write evidence and patches to temporary output files, not into the source tree. A temporary job directory is not a substitute for the checkout. The skill describes how to read evidence. It does not grant Git access, approve targets, or publish a PR.
 
 ## What Sync guarantees
 
 [Sync](../nodes/sync-odsp-web/main.mjs) checks the repository and clean `main`, fetches remote `main`, and refuses divergence or a local branch ahead of the fetched commit. It advances only by fast-forward. It returns a `workspace` containing `repository`, `codespace`, `runId`, `branch`, and `sha`.
 
-An earlier manual pull does not supply this object. Removing Sync breaks Detect's required input. Detect and Graduate [verify the workspace](../nodes/sync-odsp-web/workspace.mjs) against the current checkout and local `origin/main`. They do not fetch a newer base after approval. The SHA identifies the scanned snapshot, not a promise that remote `main` has stopped moving.
+[Prepare](../nodes/prepare-odsp-web-dependencies/main.mjs) verifies that workspace before and after `rush install`. Only a successful install on the same clean `main` returns the workspace to Detect. Detect and Graduate [verify the workspace](../nodes/sync-odsp-web/workspace.mjs) against the current checkout and local `origin/main`. They do not fetch a newer base after approval. The SHA identifies the scanned snapshot, not a promise that remote `main` has stopped moving.
 
 Each program uses a nonblocking `flock` on the checkout's `.git` directory. The lock covers one program invocation, not the entire approval wait. Other Git clients need not respect it.
 

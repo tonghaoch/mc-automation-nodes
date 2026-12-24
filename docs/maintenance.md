@@ -19,13 +19,14 @@ The `v1.0.0` commit is `a26958865b638291aab3f67f9997a17561337eb9`. The default b
 | Change | Source |
 | --- | --- |
 | Sync and fast-forward behavior | [Sync entry](../nodes/sync-odsp-web/main.mjs) |
+| Dependency installation at the synchronized SHA | [Prepare entry](../nodes/prepare-odsp-web-dependencies/main.mjs) |
 | Shared checkout, command execution, and identity checks | [Workspace helper](../nodes/sync-odsp-web/workspace.mjs) |
 | Candidate rules and evidence | [Scanner](../nodes/detect-killswitches/scan.mjs) and [detector entry](../nodes/detect-killswitches/main.mjs) |
 | Graduation and validation | [Graduate entry](../nodes/graduate-killswitches/main.mjs) |
 | Draft creation and readback | [Publisher](../nodes/graduate-killswitches/publish.mjs) |
-| Agent instructions and graph wiring | [Skill](../skills/ks-analysis/SKILL.md) and [template](../example_workflows/killswitch-graduation.json) |
+| Agent instructions and graph wiring | [Skill](../skills/ks-analysis/SKILL.md), [template](../example_workflows/killswitch-graduation.json) and [inline template](../example_workflows/killswitch-graduation-inline.json) |
 
-Each program ships as its own folder. Keep the command and inputs in its `node.json` consistent with `main.mjs`. The [build script](../scripts/prepare-pack.mjs) copies `workspace.mjs` into Detect and Graduate. It also copies `scan.mjs` into Graduate. Include the updated copies with the source change.
+Each program ships as its own folder. Keep the command and inputs in its `node.json` consistent with `main.mjs`. The [build script](../scripts/prepare-pack.mjs) copies `workspace.mjs` into Prepare, Detect and Graduate. It also copies `scan.mjs` into Graduate. Include the updated copies with the source change.
 
 ## Check a change
 
@@ -37,16 +38,16 @@ npm run build
 npm test
 git diff --check
 git status --short
-node -e "const g=require('./example_workflows/killswitch-graduation.json'); console.log(g.nodes.length,g.links.length); for(const n of g.nodes) if(n.properties.aux_id || n.type==='FactoryLoadSkill') console.log(n.type,n.properties.aux_id,n.properties.ver,n.widgets_values[0])"
+node -e "for(const name of ['killswitch-graduation','killswitch-graduation-inline']) { const g=require('./example_workflows/'+name+'.json'); console.log(name,g.nodes.length,g.links.length); for(const n of g.nodes) if(n.properties.aux_id || n.type.startsWith('FactoryLoadSkill')) console.log(n.type,n.properties.aux_id,n.properties.ver) }"
 ```
 
-For `v1.0.0`, expect 13 nodes, 18 links, three program references to this repository, and the `ks-analysis` skill path. Check that node 7 defaults to `false` and feeds both the question and `create_pr`. Keep the Agent's repository input disconnected.
+For `v1.1.0`, expect 14 nodes, 20 links and four program references per template. Keep the inline skill text in sync with `SKILL.md`. Check that node 7 defaults to `false` and feeds both the question and `create_pr`. Keep the Agent's repository input disconnected.
 
 The [tests](../tests/pack.test.mjs) use temporary Git repositories and simulate Rush and Azure DevOps. They cover stale or modified approvals, failed checks, incomplete removals, and uncertain publication. They do not prove worker startup, live authentication, a real X-Killer change, or PR creation.
 
 ## Upgrade a release
 
-1. Choose a new version for a behavior change. Update the template's three program versions together. If the repository moves, update all three `aux_id` values, the skill path, and the installation instructions.
+1. Choose a new version for a behavior change. Update all four program versions in both templates together. If the repository moves, update all `aux_id` values, the skill path, and the installation instructions.
 2. Review the diff and test the exact candidate. With release authorization, publish a new version tag. Never move an existing release tag to ship a fix.
 3. In Factory, check the release and the resolved commit. Compare the template with the saved graph. Updating a template does not migrate a saved graph.
 4. Preserve the saved graph's identity, alias, Codespace settings, and approval wiring. Back up its current text privately. Check the candidate before saving. If the saved revision changed, compare edits before replacing it.

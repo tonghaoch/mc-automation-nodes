@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { join } from 'node:path';
 import { checkout, command } from '../nodes/sync-odsp-web/workspace.mjs';
 import { sync } from '../nodes/sync-odsp-web/main.mjs';
+import { prepare } from '../nodes/prepare-odsp-web-dependencies/main.mjs';
 import { detect } from '../nodes/detect-killswitches/main.mjs';
 import { graduate } from '../nodes/graduate-killswitches/main.mjs';
 
@@ -180,8 +181,33 @@ for (const failure of ['skipped GUID', 'failed tests', 'zero tests', 'unapproved
   });
 }
 
-test('template gates the exact scan and publication flag; no Agent checkout', () => {
-  const graph = JSON.parse(readFileSync('example_workflows/killswitch-graduation.json'));
+test('uncaptured commands discard output but still report a failed process', () => {
+  const run = code => command(process.cwd(), process.execPath, ['-e', code], { capture: false, label: 'rush install' });
+  assert.equal(run('console.log("not a workflow output")'), undefined);
+  assert.throws(() => run('console.error("private details"); process.exitCode = 7'), /^Error: rush install failed \(7\)\.$/);
+});
+
+test('prepare installs once on the synchronized checkout and stops on failure or drift', t => {
+  const { repo, inputs, write } = fixture(t);
+  const { workspace } = inputs.candidates;
+  const calls = [];
+  const install = (cwd, exe, args) => calls.push([cwd, exe, ...args]);
+  assert.throws(() => prepare(repo, { workspace: { ...workspace, runId: 'other' } }, install), /Workspace or SHA/);
+  assert.deepEqual(prepare(repo, { workspace }, install), { workspace });
+  assert.deepEqual(calls, [[repo.dir, 'rush', 'install']]);
+  assert.throws(() => prepare(repo, { workspace }, () => { throw new Error('rush install failed (1)'); }),
+    error => error.message.includes('rush install failed (1)') && error.message.includes(workspace.sha));
+  assert.throws(() => prepare(repo, { workspace }, () => write('rush.json', '{}')), /not clean/);
+});
+
+for (const template of ['killswitch-graduation', 'killswitch-graduation-inline']) {
+  test(`${template} prepares before scanning and gates the exact scan and publication flag`, () => {
+    checkTemplate(template);
+  });
+}
+
+function checkTemplate(template) {
+  const graph = JSON.parse(readFileSync(`example_workflows/${template}.json`));
   const node = id => graph.nodes.find(n => n.id === id);
   const sourceOf = (id, input) => {
     const index = node(id).inputs.findIndex(i => i.name === input);
@@ -190,10 +216,20 @@ test('template gates the exact scan and publication flag; no Agent checkout', ()
     assert.ok(node(from).outputs[slot].links.includes(link));
     return [node(from).type, node(from).outputs[slot].name];
   };
+  assert.deepEqual(sourceOf(3, 'workspace'), ['McPrepareOdspWebDependencies', 'workspace']);
+  assert.deepEqual(sourceOf(14, 'workspace'), ['McSyncOdspWeb', 'workspace']);
+  for (const id of [2, 14, 3, 10]) {
+    assert.equal(node(id).properties.aux_id, 'tonghaoch/mc-automation-nodes');
+    assert.equal(node(id).properties.ver, 'v1.1.0');
+  }
+  const inline = template.endsWith('-inline');
+  assert.deepEqual(sourceOf(5, 'skills'), [inline ? 'FactoryLoadSkillText' : 'FactoryLoadSkill', 'SKILLS']);
+  assert.equal(node(4).widgets_values[0], inline ? readFileSync('skills/ks-analysis/SKILL.md', 'utf8')
+    : 'tonghaoch/mc-automation-nodes/skills/ks-analysis');
   assert.deepEqual(sourceOf(10, 'approved_targets'), ['FactoryApproval', 'item']);
   assert.deepEqual(sourceOf(9, 'item'), sourceOf(10, 'candidates'));
   assert.deepEqual(sourceOf(10, 'create_pr'), sourceOf(8, 'values.a'));
   assert.equal(node(7).widgets_values[0], false);
   assert.equal(node(5).inputs.find(i => i.name === 'code').link, null);
-  for (const id of [2, 3, 5, 10]) assert.deepEqual(sourceOf(id, 'codespace'), ['FactoryLoadCodespace', 'CODESPACE']);
-});
+  for (const id of [2, 14, 3, 5, 10]) assert.deepEqual(sourceOf(id, 'codespace'), ['FactoryLoadCodespace', 'CODESPACE']);
+}

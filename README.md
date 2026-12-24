@@ -1,6 +1,6 @@
 # Review and graduate ODSP-Web KillSwitches
 
-Use the [Factory template](example_workflows/killswitch-graduation.json) to scan the existing `/workspaces/odsp-web` checkout. Only **Sync ODSP-Web** fetches `main`. The Agent reads `candidates.json` without a second checkout.
+Use the [pack skill template](example_workflows/killswitch-graduation.json) or the [inline template](example_workflows/killswitch-graduation-inline.json) to scan the existing `/workspaces/odsp-web` checkout. The inline version embeds `ks-analysis` for Workers that reject encoded skill folder names. The Agent reads `candidates.json` without a second checkout.
 
 **Moving to another computer?** [Resume your saved workflow](docs/handoff.md). For a scan only, cancel at **Approve the exact scan**. Turning off Draft still allows local edits after approval.
 
@@ -11,13 +11,13 @@ Use the [Factory template](example_workflows/killswitch-graduation.json) to scan
 ## Prepare the Codespace
 
 1. In **Workflows > Settings > Node Packs**, add `tonghaoch/mc-automation-nodes`.
-2. Allow your `odsp-microsoft/odsp-web-codespaces` Codespace in Factory. Use a clean `main` with ODSP-Web dependencies installed, including `tools/x-killer` and `ts-morph`. The nodes need Linux, `flock`, Git, Node 24.2 or later, and Rush.
-3. Connect VS Code and run **Authenticate Azure DevOps**. Keep the session connected. Sync and Graduate request the Codespace home for `~/ado-auth-helper`. They do not use your desktop Azure CLI login.
+2. Allow your `odsp-microsoft/odsp-web-codespaces` Codespace in Factory. Start on a clean `main`. The nodes need Linux, `flock`, Git, Node 24.2 or later, and Rush.
+3. Connect VS Code and run **Authenticate Azure DevOps**. Keep the session connected. Sync, Prepare and Graduate request the Codespace home for `~/ado-auth-helper`. They do not use your desktop Azure CLI login.
 
 ## Run the template
 
-1. Open `killswitch-graduation` from this pack. Set **Detect by alias** to the Microsoft alias to review. Leave **Publish ADO draft after approval** off for the first run.
-2. Start the workflow. Sync fast-forwards `main` only. Do not edit the checkout or run other builds during the workflow.
+1. Open `killswitch-graduation` or `killswitch-graduation-inline` from this pack. Set **Detect by alias** to the Microsoft alias to review. Leave **Publish ADO draft after approval** off for the first run.
+2. Start the workflow. Sync fast-forwards `main` only. **Prepare ODSP-Web Dependencies** runs `rush install` with the checked-in lockfile before detection, even for a scan-only run. It never runs `rush update`. Do not edit the checkout or run other Rush commands during the workflow.
 3. At **Approval**, check the SHA and every GUID against the scan. The detector looks for named TypeScript wrappers around `KillSwitch.isActivated` with a literal GUID and direct `alias:` attribution. It does not prove ownership or rollout status. Check each switch independently before approval.
 4. To scan only, cancel at **Approval**. Cancel if the scan is empty or any target is uncertain. Approval applies to the entire list. Notes do not change it.
 5. To run X-Killer, approve the list. Graduate repeats the scan at the same SHA, runs X-Killer by project, and checks the diff, builds, and tests. Review the patch and validation results.
