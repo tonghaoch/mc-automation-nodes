@@ -1,8 +1,13 @@
-# Review and graduate ODSP-Web KillSwitches
+# Graduate ODSP-Web Flights and KillSwitches
 
-Use the [pack skill template](example_workflows/killswitch-graduation.json) or the [inline template](example_workflows/killswitch-graduation-inline.json) to scan the existing `/workspaces/odsp-web` checkout. Both templates use the same approval, X-Killer, cleanup, review and validation steps. The inline version embeds all three skills. Neither asks an Agent to write directly to the checkout.
+Choose a workflow for the existing `/workspaces/odsp-web` checkout. Each inline template embeds its three Agent skills. Programs apply changes. Agents receive files and propose edits or report findings.
 
-**Moving to another computer?** [Resume your saved workflow](docs/handoff.md). For a scan only, cancel at **Approve the exact scan**. Turning off Draft still allows local edits after approval.
+| Goal | Pack skills | Inline skills |
+| --- | --- | --- |
+| [Keep one Flight enabled](#graduate-one-flight) | [Flight](example_workflows/flight-graduation.json) | [Flight inline](example_workflows/flight-graduation-inline.json) |
+| [Remove KillSwitches by alias](#graduate-killswitches) | [KillSwitch](example_workflows/killswitch-graduation.json) | [KillSwitch inline](example_workflows/killswitch-graduation-inline.json) |
+
+**Moving to another computer?** [Resume your saved workflow](docs/handoff.md). For a scan only, cancel at **Approval**. Turning off Draft still allows local edits after approval.
 
 - [See how the graph handles evidence and approval](docs/workflow.md).
 - [Troubleshoot a failed run or an unconfirmed draft](docs/troubleshooting.md).
@@ -25,7 +30,17 @@ Both switches on **Sync existing main** default to off. They apply before scanni
 
 On a dirty branch other than `main`, enable **both** or Sync stops without stashing. Sync never deletes the original branch, resets local commits or automatically restores a stash. The `stash_sha` output identifies the backup, or is empty if none was needed. See [restore a backup](docs/troubleshooting.md#restore-a-backup).
 
-## Run the template
+## Graduate one Flight
+
+Use `flight-graduation` or `flight-graduation-inline`. **Approve only if the enabled behavior should become permanent.** A code reference or ECS registry entry does not establish rollout readiness. Neither workflow changes live settings or retires a portal entry.
+
+1. Enter one value in **Flight: FoR number or ECS name**. Use the positive decimal FoR `ExpFeatureNumber`, such as `60539`, or the exact ECS client key, such as `Example Feature`. Names are case-sensitive. Do not enter a URL, an ECS bit index or a list. A numeric key that could mean either system stops the scan.
+2. Leave **Publish ADO draft after approval** off for a local patch. Start the run. Sync and Prepare run before detection, even if you cancel later.
+3. At **Approve the exact Flight**, check the type, ID, SHA, calls, possible callers, project scope and Draft choice. Approval allows the program to modify the checkout and send project sources, diagnostics and diffs to the Agents. Cancel if the scope or rollout is uncertain. Notes cannot change the target.
+4. For FoR, the program runs `rush flight-killer --id <number>` once. Flight-Killer needs its own noninteractive ADO Code Search access. A successful Sync does not prove that access. For ECS, the program replaces the confirmed calls with `true` and leaves `EcsClientFlights.json` alone. See [supported forms and limits](docs/workflow.md#flight-detection-and-execution).
+5. Check the patch and `flight-verification.json` after cleanup, independent review and final validation. With Draft off, edits stay uncommitted on `flight-preview/<run-id>`. With Draft on, the verified patch goes to `user/<alias>/graduate-flight-<run-id>` and an ADO draft targeting `main`. The workflow never merges it.
+
+## Graduate KillSwitches
 
 1. Open `killswitch-graduation` or `killswitch-graduation-inline` from this pack. Set **Detect by alias** to the Microsoft alias to review. Leave **Publish ADO draft after approval** off for the first run.
 2. Start the workflow. Sync fast-forwards `main` only. **Prepare ODSP-Web Dependencies** runs `rush install` with the checked-in lockfile before detection, even for a scan-only run. It never runs `rush update`. Do not edit the checkout or run other Rush commands during the workflow.
@@ -42,4 +57,4 @@ If a step fails, inspect the checkout first. If a push or draft request might ha
 
 ## Maintain the pack
 
-Run `npm ci`, `npm run build`, and `npm test` from the pack root. Factory copies each node folder separately. Edit `workspace.mjs` in `nodes/sync-odsp-web` and `scan.mjs` in `nodes/detect-killswitches`. Commit the copies that the build updates. Tests use local Git repositories and simulate Rush and Azure DevOps.
+Run `npm ci`, `npm run build`, and `npm test` from the pack root. Factory copies each node folder separately. Edit the [sources](docs/maintenance.md#edit-the-source-not-its-copies) and include the generated copies. Tests use local Git repositories and simulate Rush and Azure DevOps.

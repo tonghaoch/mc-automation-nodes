@@ -1,8 +1,9 @@
 import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isUtf8 } from 'node:buffer';
-import { assertCurrent, checkGuids, contextLimit, editable, projectsAt } from './patch.mjs';
-import { requireThat } from './workspace.mjs';
+import { assertCurrent, checkGuids, contextLimit, editable } from './patch.mjs';
+import * as policy from './policy.mjs';
+import { projectsAt, requireThat } from './workspace.mjs';
 
 function source(repo, path, budget) {
   const file = join(repo.dir, path);
@@ -20,6 +21,7 @@ export function snapshot(repo, state, patch) {
   state.omitted = 0;
   const entries = repo.git('ls-tree', '-rz', state.approved.workspace.sha, '--', ...state.scope);
   const changed = new Set(patch.paths);
+  const references = new Set(state.approved.paths);
   const directories = new Set(patch.paths.map(path => dirname(path)));
   const diagnostics = state.failures.map(f => f.diagnostic).join('\n');
   const groups = [[], [], [], []];
@@ -35,7 +37,7 @@ export function snapshot(repo, state, patch) {
       requireThat(changed.has(path), `Missing source: ${path}`);
       continue;
     }
-    const priority = changed.has(path) ? 0 : diagnostics.includes(relative) ? 1 : directories.has(dirname(path)) ? 2 : 3;
+    const priority = changed.has(path) ? 0 : references.has(path) || diagnostics.includes(relative) ? 1 : directories.has(dirname(path)) ? 2 : 3;
     groups[priority].push(path);
   }
   let budget = contextLimit - Buffer.byteLength(JSON.stringify(state)) - 1024 * 1024;
@@ -63,7 +65,7 @@ function count(text) {
   return text ? text.split('\n').length - Number(text.endsWith('\n')) : 0;
 }
 
-function filePatch(path, old, next) {
+export function filePatch(path, old, next) {
   if (old === null) {
     return `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n` +
       `@@ -0,0 +1,${count(next)} @@\n${lines(next, '+')}`;
@@ -131,13 +133,18 @@ export function applyEdits(repo, state, edits, dir) {
       requireThat(source(repo, path, contextLimit) === old, `Source changed before repair: ${path}`);
       rejectNewSuppressions(old, next ?? '', path);
       checkGuids(path, old, next ?? '');
+      policy.checkSource?.(repo, state.approved, path, old, next ?? '');
       if (next === null) state.restorable[path] = old;
     }
     diff += filePatch(path, old, next);
   }
+  applyPatch(repo, dir, diff, () => assertCurrent(repo, state));
+}
+
+export function applyPatch(repo, dir, diff, verify) {
   const patch = join(dir, 'repair.patch');
   writeFileSync(patch, diff, { flag: 'wx' });
-  assertCurrent(repo, state);
+  verify();
   repo.git('apply', '--check', '--whitespace=nowarn', '--', patch);
   repo.git('apply', '--whitespace=nowarn', '--', patch);
 }

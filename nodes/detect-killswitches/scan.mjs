@@ -1,12 +1,6 @@
-import { createRequire } from 'node:module';
-import { join } from 'node:path';
-import { requireThat } from './workspace.mjs';
+import { parser, requireThat } from './workspace.mjs';
 
 const guid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-
-export function parser(dir) {
-  return createRequire(join(dir, 'tools', 'x-killer', 'package.json'))('ts-morph').ts;
-}
 
 function wrapper(ts, call) {
   const parent = ts.isReturnStatement(call.parent) ? call.parent.parent.parent : call.parent;

@@ -1,4 +1,5 @@
 import { adoToken, requireThat } from './workspace.mjs';
+import { describe, family } from './policy.mjs';
 
 const ado = 'https://dev.azure.com/onedrive/ODSP-Web/_apis/git/repositories/odsp-web/pullrequests';
 const identityUrl = 'https://dev.azure.com/onedrive/_apis/connectionData?api-version=7.1-preview';
@@ -28,16 +29,16 @@ export async function publisher(repo, { getToken = adoToken, request = fetch } =
   const initial = getToken();
   const { id, email } = await identity(initial);
   const alias = email.split('@')[0].toLowerCase();
-  const name = `user/${alias}/graduate-ks-${repo.runId}`;
+  const name = `user/${alias}/graduate-${family}-${repo.runId}`;
   const ref = `refs/heads/${name}`;
   const tip = token => repo.authenticatedGit(['ls-remote', '--refs', 'origin', ref], token).trim();
   repo.git('check-ref-format', '--branch', name);
   requireThat(!tip(initial), `Remote ${name} already exists. Inspect the prior run instead of retrying.`);
-  async function publish(base, patch, targets, packages) {
-    const title = `Graduation: ${targets.length} ODSP-Web KillSwitch${targets.length === 1 ? '' : 'es'}`;
+  async function publish(base, patch, approved, packages) {
+    const { title, lines } = describe(approved);
     const description = [
       `Factory run ${repo.runId} on main ${base}.`,
-      ...targets.map(({ name, guid }) => `- ${name} (${guid})`),
+      ...lines,
       `Rush build and test: ${packages.join(', ')}.`, 'Draft only. No rollout settings changed.'
     ].join('\n');
     requireThat(description.length <= 4000, 'Too many targets for the draft description.');

@@ -1,25 +1,13 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parser } from './scan.mjs';
-import { repository, requireThat } from './workspace.mjs';
+import { checkTargets, family } from './policy.mjs';
+import { projectsAt, repository, requireThat } from './workspace.mjs';
 
 export const rounds = 3;
 export const contextLimit = 12 * 1024 * 1024;
 export const digest = text => createHash('sha256').update(text).digest('hex');
 const flags = ['--binary', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames'];
-
-export function projectsAt(repo, sha) {
-  const ts = parser(repo.dir);
-  const rush = ts.parseConfigFileTextToJson('rush.json', repo.git('show', `${sha}:rush.json`));
-  requireThat(!rush.error && Array.isArray(rush.config.projects), 'Cannot read Rush projects.');
-  const projects = rush.config.projects.sort((a, b) => b.projectFolder.length - a.projectFolder.length);
-  return path => {
-    const project = projects.find(p => path.startsWith(`${p.projectFolder}/`));
-    requireThat(project && /^(@[\w.-]+\/)?[a-z0-9][\w.-]*$/i.test(project.packageName), `Unknown Rush project: ${path}`);
-    return project;
-  };
-}
 
 export function editable(path) {
   return /^[\w@./-]+$/.test(path) && !path.startsWith('-') && !path.split('/').some(p => !p || p.startsWith('.')) &&
@@ -52,8 +40,8 @@ function workspaceDiff(repo, state) {
     workspace.repository === repository && workspace.branch === 'main' && /^[a-f0-9]{40}$/.test(workspace.sha),
   'Wrong run, Codespace or base for this graduation.');
   requireThat(state.createPr === true
-    ? /^user\/[a-z][a-z0-9-]*\/graduate-ks-[a-z0-9-]+$/i.test(state.branch) && state.branch.endsWith(`/graduate-ks-${repo.runId}`)
-    : state.createPr === false && state.branch === `ks-preview/${repo.runId}`, 'Invalid graduation branch for this run.');
+    ? /^user\/[a-z][a-z0-9-]*\/graduate-[a-z0-9-]+$/i.test(state.branch) && state.branch.endsWith(`/graduate-${family}-${repo.runId}`)
+    : state.createPr === false && state.branch === `${family}-preview/${repo.runId}`, 'Invalid graduation branch for this run.');
   repo.verifyRepo();
   requireThat(repo.branch() === state.branch && repo.head() === workspace.sha, 'Branch or HEAD moved during graduation.');
   requireThat(!repo.git('ls-files', '--others', '--exclude-standard', '-z'), 'Unexpected untracked files.');
@@ -81,7 +69,7 @@ export function inspectXKiller(repo, state) {
   const patch = inspectDiff(repo, state, text);
   requireThat(patch.paths.every(path => /\.tsx?$/.test(path)), 'Unexpected non-TypeScript X-Killer change.');
   if (staged) {
-    const approvedProjects = new Set(state.approved.targets.map(t => patch.projectOf(t.path).projectFolder));
+    const approvedProjects = new Set(state.scope ?? state.approved.targets.map(t => patch.projectOf(t.path).projectFolder));
     requireThat([...patch.projects.values()].every(folder => approvedProjects.has(folder)), 'Out-of-scope staged X-Killer project.');
     // X-Killer runs git add . before Prettier. Only undo its exact, verified staging.
     requireThat(workspaceDiff(repo, state) === text && index() === text, 'X-Killer patch changed before unstaging.');
@@ -105,7 +93,7 @@ function inspectDiff(repo, state, text) {
     requireThat(!state.scope || state.scope.includes(project.projectFolder), `Out-of-scope project: ${path}`);
     projects.set(project.packageName, project.projectFolder);
   }
-  const ids = new Set(targets.map(t => t.guid));
+  const ids = new Set(targets.map(t => t.guid).filter(Boolean));
   const removed = new Map();
   for (const section of text.split(/^diff --git /m).slice(1)) {
     const path = section.slice(2, section.indexOf(' b/'));
@@ -113,11 +101,7 @@ function inspectDiff(repo, state, text) {
     const delta = sign => lines.filter(line => line.startsWith(sign)).map(line => line.slice(1)).join('\n');
     removed.set(path, checkGuids(path, delta('-'), delta('+'), ids));
   }
-  for (const { guid, path } of targets) {
-    requireThat(removed.get(path)?.includes(guid), `Skipped or incomplete removal: ${guid}.`);
-  }
-  requireThat(!repo.git('grep', '-ilF', ...[...ids].flatMap(id => ['-e', id]), '--', '*.ts', '*.tsx'),
-    'Skipped or incomplete removal: an approved GUID remains in TypeScript.');
+  checkTargets(repo, state, paths, removed);
   return { text, paths, projects, flags, projectOf };
 }
 
@@ -133,7 +117,7 @@ export function readJson(input, limit = contextLimit) {
 }
 
 export function handoff(state, dir, summary) {
-  const path = join(dir, 'ks-context.json');
+  const path = join(dir, `${family}-context.json`);
   const id = digest(JSON.stringify([state.approved, state.branch, state.patchHash, state.round, state.phase, state.findings]));
   const text = JSON.stringify({ ...state, id });
   requireThat(Buffer.byteLength(text) <= contextLimit, 'Graduation context exceeds 12 MiB. Use a smaller target batch.');

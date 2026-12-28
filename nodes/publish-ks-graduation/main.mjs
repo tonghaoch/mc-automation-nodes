@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { requireThat, runNode } from './workspace.mjs';
 import { assertCurrent, digest, inspect, readJson, rounds } from './patch.mjs';
 import { publisher } from './publish.mjs';
+import { family } from './policy.mjs';
 
 export async function finish(repo, inputs, dir = process.env.TMPDIR, ado) {
   const state = readJson(inputs.context);
@@ -12,7 +13,7 @@ export async function finish(repo, inputs, dir = process.env.TMPDIR, ado) {
     history.at(-1).patchHash === patchHash && !state.findings.length && !state.failures.length, 'Final verification is required.');
   requireThat(isDeepStrictEqual(inputs.candidates, approved) && isDeepStrictEqual(inputs.approved_targets, approved) &&
     typeof createPr === 'boolean' && createPr === inputs.create_pr, 'Approval or publication choice changed.');
-  const { workspace: { sha }, targets } = approved;
+  const { workspace: { sha } } = approved;
   try {
     const patch = inspect(repo, state);
     requireThat(digest(patch.text) === patchHash && isDeepStrictEqual(state.paths, patch.paths), 'Final patch changed.');
@@ -21,14 +22,14 @@ export async function finish(repo, inputs, dir = process.env.TMPDIR, ado) {
       requireThat(checks.some(c => c.name === name && c.totals?.length), `No final tests for ${name}.`);
     }
     const publish = createPr ? await publisher(repo, ado) : null;
-    requireThat(branch === (publish?.name ?? `ks-preview/${repo.runId}`) && state.ownerId === (publish?.id ?? null),
+    requireThat(branch === (publish?.name ?? `${family}-preview/${repo.runId}`) && state.ownerId === (publish?.id ?? null),
       'Graduation branch or ADO identity changed.');
-    const path = join(dir, 'ks-graduation.patch');
-    const evidence = join(dir, 'ks-verification.json');
+    const path = join(dir, `${family}-graduation.patch`);
+    const evidence = join(dir, `${family}-verification.json`);
     writeFileSync(path, patch.text, { flag: 'wx' });
     writeFileSync(evidence, JSON.stringify(state, null, 2), { flag: 'wx' });
     assertCurrent(repo, state);
-    const draft = await publish?.publish(sha, patch, targets, packages);
+    const draft = await publish?.publish(sha, patch, approved, packages);
     if (draft) {
       repo.clean(branch, draft.head);
       repo.git('switch', 'main');

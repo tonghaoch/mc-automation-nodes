@@ -28,8 +28,14 @@ The default branch is `master`. Documentation on `master` can be newer than the 
 | Draft creation and readback | [Delivery](../nodes/publish-ks-graduation/main.mjs) and [publisher](../nodes/graduate-killswitches/publish.mjs) |
 | Agent instructions | [Analysis](../skills/ks-analysis/SKILL.md), [cleanup](../ks-cleanup-and-repair/SKILL.md) and [review](../ks-review/SKILL.md) |
 | Graph wiring | [Template](../example_workflows/killswitch-graduation.json) and [inline template](../example_workflows/killswitch-graduation-inline.json) |
+| Flight input and source bindings | [Flight scan](../nodes/detect-flight/scan.mjs) and [detector](../nodes/detect-flight/main.mjs) |
+| Flight transformation and control checks | [Execution](../nodes/graduate-flight/main.mjs) and [Flight policy](../nodes/graduate-flight/policy.mjs) |
+| Flight Agent instructions | [Analysis](../flight-analysis/SKILL.md), [cleanup](../flight-cleanup-and-repair/SKILL.md) and [review](../flight-review/SKILL.md) |
+| Flight templates | [Build script](../scripts/prepare-pack.mjs) derives both from the corresponding KillSwitch graphs with separate workflow IDs and Flight-specific wiring. |
 
 Each program ships as its own folder. Keep `node.json` consistent with `main.mjs`. The [build script](../scripts/prepare-pack.mjs) copies shared modules to consuming nodes. It keeps `ks-analysis` at the root for Codespace Workers that reject encoded directory names while preserving the old skill path for saved graphs. Include the generated copies with the source change.
+
+Flight and KillSwitch use the same check and delivery programs. Each program folder gets its own [KillSwitch](../nodes/graduate-killswitches/policy.mjs) or [Flight](../nodes/graduate-flight/policy.mjs) rules. Change the source, run `npm run build`, then use `node scripts/prepare-pack.mjs --check` to detect stale copies or graphs.
 
 ## Check a change
 
@@ -41,16 +47,16 @@ npm run build
 npm test
 git diff --check
 git status --short
-node -e "for(const name of ['killswitch-graduation','killswitch-graduation-inline']) { const g=require('./example_workflows/'+name+'.json'); console.log(name,g.nodes.length,g.links.length); for(const n of g.nodes) if(n.properties.aux_id || n.type.startsWith('FactoryLoadSkill')) console.log(n.type,n.properties.aux_id,n.properties.ver) }"
+node -e "for(const name of require('node:fs').readdirSync('example_workflows')) { const g=require('./example_workflows/'+name); console.log(name,g.nodes.length,g.links.length); for(const n of g.nodes) if(n.properties.aux_id || n.type.startsWith('FactoryLoadSkill')) console.log(n.type,n.properties.aux_id,n.properties.ver) }"
 ```
 
-For `v0.0.6`, expect 32 nodes and 66 links per template. Keep all inline skills in sync with `SKILL.md`. Both Sync switches must default to `false`. Node 7 defaults to `false` and feeds the question, execution and delivery. Keep each Agent's repository input disconnected.
+Expect 32 nodes per graph. The original KillSwitch templates pin `v0.0.6` and use 66 links. The Flight templates target `v0.0.7` and use 68 links. Until that tag is published, Factory cannot resolve the new templates. Both Sync switches and the Draft switch default to `false`. Node 7 feeds the question, execution and delivery. For Flight it also feeds the detector, whose summary goes to the approval question. Keep each Agent's repository input disconnected.
 
 The [tests](../tests/pack.test.mjs) use temporary Git repositories and simulate Rush and Azure DevOps. They cover stale or modified approvals, failed checks, incomplete removals, and uncertain publication. They do not prove worker startup, live authentication, a real X-Killer change, or PR creation.
 
 ## Upgrade a release
 
-1. Increment only the patch number by default (for example, `v0.0.6` to `v0.0.7`). Change the minor or major version only on explicit request. Update every program version in both templates together. If the repository moves, update all `aux_id` values, skill paths, and installation instructions.
+1. Increment only the patch number by default (for example, `v0.0.6` to `v0.0.7`). Change the minor or major version only on explicit request. Update every program version in both variants of the workflow being released together. If the repository moves, update all `aux_id` values, skill paths, and installation instructions.
 2. Review the diff and test the exact candidate. With release authorization, publish a new version tag. Never move an existing release tag to ship a fix.
 3. In Factory, check the release and the resolved commit. Compare the template with the saved graph. Updating a template does not migrate a saved graph.
 4. Preserve the saved graph's identity, alias, Codespace settings, and approval wiring. Back up its current text privately. Check the candidate before saving. If the saved revision changed, compare edits before replacing it.

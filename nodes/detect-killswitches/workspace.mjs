@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 
@@ -13,6 +14,22 @@ const fetchUrls = [...canonical, 'https://onedrive.visualstudio.com/ODSP-Web/_gi
 
 export function requireThat(condition, message) {
   if (!condition) throw new Error(message);
+}
+
+export function parser(dir) {
+  return createRequire(join(dir, 'tools', 'x-killer', 'package.json'))('ts-morph').ts;
+}
+
+export function projectsAt(repo, sha) {
+  const ts = parser(repo.dir);
+  const rush = ts.parseConfigFileTextToJson('rush.json', repo.git('show', `${sha}:rush.json`));
+  requireThat(!rush.error && Array.isArray(rush.config.projects), 'Cannot read Rush projects.');
+  const projects = rush.config.projects.sort((a, b) => b.projectFolder.length - a.projectFolder.length);
+  return path => {
+    const project = projects.find(p => path.startsWith(`${p.projectFolder}/`));
+    requireThat(project && /^(@[\w.-]+\/)?[a-z0-9][\w.-]*$/i.test(project.packageName), `Unknown Rush project: ${path}`);
+    return project;
+  };
 }
 
 export function adoToken() {

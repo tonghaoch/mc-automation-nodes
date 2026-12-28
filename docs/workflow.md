@@ -1,4 +1,21 @@
-# How the KillSwitch workflow works
+# How the graduation workflows work
+
+## Flight detection and execution
+
+[Flight](../example_workflows/flight-graduation.json) and [Flight inline](../example_workflows/flight-graduation-inline.json) use the same Sync, Prepare, three cleanup and review rounds, test evidence and verified delivery as KillSwitch graduation. The [Flight detector](../nodes/detect-flight/scan.mjs) includes the Draft choice in the item the person approves. The [executor](../nodes/graduate-flight/main.mjs) repeats the scan on clean `main` and compares the full item before branching.
+
+The detector searches tracked TypeScript and TSX at the synchronized SHA. It excludes tests, mocks, fixtures, declaration files and the ECS client infrastructure as targets. It checks the imported functions and local bindings, including renamed imports.
+
+| Input | Supported application checks | Approved change |
+| --- | --- | --- |
+| FoR number | `_SPFlight.isEnabled(60539)` from `@microsoft/sp-core-library`, or a same-file, unexported numeric enum member with explicit initializers | Flight-Killer gets only `--id` and the number. No package or PR flags. A successful exit alone is insufficient. The report, saved diff, index and target removals must agree. No Agent substitutes for Flight-Killer. |
+| ECS name | `_SPFlight.isEcsFlightEnabled('Example')` or `isEcsFlightEnabled('Example')` from `@msinternal/ecs-flight`, with one literal or a local string constant | The key must exist in the synchronized `EcsClientFlights.json`. The program replaces the calls with `true` in reverse source order. It leaves negation, other conditions and side effects in place for review. |
+
+The scan lists direct calls and possible references to simple named wrappers. It does not resolve arbitrary dynamic keys, cross-file constants or every indirect caller. Review those separately. A missing application match, ambiguous binding or oversized scan stops the run. Each search allows at most 256 files. The detector reads up to 32 MiB of matching application source, accepts up to 64 calls across at most three Rush projects including possible callers, and requires less than 48,000 bytes of approval data. It never picks a subset to fit.
+
+Only program nodes change the checkout. [Flight checks](../nodes/graduate-flight/policy.mjs) reject residual target calls, contradictory Boolean results in direct holders, and changes to recognized sibling controls or their polarity. These checks do not establish equivalence of arbitrary expressions. The Agents receive `flight-context.json`. The independent reviewer checks the entire patch for enabled behavior, side effects and cleanup. Draft publication requires the same approval, Draft choice, branch, identity and reviewed patch. [Inspect the checkout after a failure](troubleshooting.md#flight-detection-or-execution-fails).
+
+## KillSwitch detection and execution
 
 The [pack skill](../example_workflows/killswitch-graduation.json) and [inline](../example_workflows/killswitch-graduation-inline.json) graphs separate three decisions. The detector identifies candidates. The Agent explains the evidence. A person decides whether X-Killer may act on that exact list.
 

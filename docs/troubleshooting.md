@@ -6,7 +6,7 @@ Open **Job History**. Find the first failed node, not a skipped preview. Record 
 
 - If the pack is missing, check the signed-in account's access and **Settings > Node Packs**. Repository visibility and installation in a particular account are separate checks.
 - If a node shows `UNKNOWN`, refresh the page after adding the pack. Reopen the saved graph. Check the release tag and the node's `properties.aux_id` and `properties.ver` before editing any placeholder.
-- If the skill is missing, check its full repository path. Changing the program references alone does not change **Load Skill**. If the Worker rejects `params.job.skills[0].name`, use `killswitch-graduation-inline`.
+- If the skill is missing, check its full repository path. Changing the program references alone does not change **Load Skill**. If the Worker rejects `params.job.skills[0].name`, use `killswitch-graduation-inline` or `flight-graduation-inline`.
 
 ## The Codespace loads but the first job fails
 
@@ -36,6 +36,14 @@ git stash list --format='%H %s'
 ```
 
 Use the exact `stash_sha` or matching full hash, not a moving `stash@{0}`. On the original branch with a clean checkout, run `git stash apply --index <sha>` to restore the staged state as well as working files. Inspect the result before doing anything else. If there are conflicts, resolve them manually. Applying does not drop the backup.
+
+## Flight detection or execution fails
+
+Check the type, spelling and [supported call forms](workflow.md#flight-detection-and-execution). Use the FoR ExpFeature number, not a GridMgr definition ID. For ECS enter the client key exactly, including internal spaces. A registry entry or test alone is not an application match. Do not edit the manifest to make a scan pass.
+
+For FoR, the Codespace must already have noninteractive Flight-Killer access to ADO Code Search. A successful Sync or KS run does not confirm this. Never put a token in the graph or a prompt. If the tool prompts, reports a protected or missing Flight, fails to format or leaves an incomplete patch, inspect the branch and index. Do not replay the command on the partial patch or substitute manual edits.
+
+For either type, check `flight-preview/<run-id>` or `user/<alias>/graduate-flight-<run-id>`. If repair started, compare `flight-context.json` with the current diff. Inspect any unconfirmed push or draft in ADO before retrying.
 
 ## X-Killer, validation, or publication fails
 

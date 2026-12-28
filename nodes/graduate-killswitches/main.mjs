@@ -1,7 +1,7 @@
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
-import { command, requireThat, runNode } from './workspace.mjs';
+import { command, projectsAt, requireThat, runNode } from './workspace.mjs';
 import { scan } from './scan.mjs';
-import { digest, handoff, inspectXKiller, projectsAt } from './patch.mjs';
+import { digest, handoff, inspectXKiller } from './patch.mjs';
 import { publisher } from './publish.mjs';
 
 export async function executeGraduation(repo, inputs, dir = process.env.TMPDIR, exec = command, ado) {

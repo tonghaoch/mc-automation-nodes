@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkout, command } from '../nodes/sync-odsp-web/workspace.mjs';
+import { checkout, command, parser } from '../nodes/sync-odsp-web/workspace.mjs';
 import { sync } from '../nodes/sync-odsp-web/main.mjs';
 import { prepare } from '../nodes/prepare-odsp-web-dependencies/main.mjs';
 import { detect } from '../nodes/detect-killswitches/main.mjs';
@@ -10,6 +10,12 @@ import { executeGraduation } from '../nodes/graduate-killswitches/main.mjs';
 import { advance } from '../nodes/check-ks-graduation/main.mjs';
 import { snapshot } from '../nodes/check-ks-graduation/repair.mjs';
 import { finish } from '../nodes/publish-ks-graduation/main.mjs';
+import { detect as detectFlight } from '../nodes/detect-flight/main.mjs';
+import { analyze, identify, scan } from '../nodes/detect-flight/scan.mjs';
+import { confirmKiller, executeGraduation as executeFlight } from '../nodes/graduate-flight/main.mjs';
+import { checkSource } from '../nodes/graduate-flight/policy.mjs';
+import { advance as advanceFlight } from '../nodes/check-flight-graduation/main.mjs';
+import { finish as finishFlight } from '../nodes/publish-flight-graduation/main.mjs';
 
 const ids = ['11111111-0000-0000-0000-000000000001', '22222222-0000-0000-0000-000000000002'];
 const file = 'editor/src/Switches.ts';
@@ -22,7 +28,7 @@ export function other() { return KillSwitch.isActivated('33333333-0000-0000-0000
 `;
 const space = { name: 'example', repository: 'odsp-microsoft/odsp-web-codespaces' };
 
-function fixture(t, failure) {
+function fixture(t, failure, files = {}) {
   const base = realpathSync(mkdtempSync(join(process.cwd(), '.fixture-')));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const origin = join(base, 'origin');
@@ -45,6 +51,10 @@ function fixture(t, failure) {
   mkdirSync(join(origin, 'other'));
   writeFileSync(join(origin, 'other/Unrelated.ts'), 'export const untouched = true;\n');
   writeFileSync(join(origin, 'rush.json'), '{"projects":[{"projectFolder":"editor","packageName":"@example/editor"},{"projectFolder":"other","packageName":"@example/other"},]}');
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(origin, path, '..'), { recursive: true });
+    writeFileSync(join(origin, path), text);
+  }
   git(origin, 'add', '.');
   git(origin, 'commit', '-m', 'Add wrappers');
   const calls = [];
@@ -88,6 +98,11 @@ function fixture(t, failure) {
         draft = JSON.parse(options.body);
         assert.equal(draft.isDraft, true);
         assert.equal(draft.targetRefName, 'refs/heads/main');
+        if (draft.sourceRefName.includes('/graduate-flight-')) {
+          assert.match(draft.title, /FoR Flight 60539/);
+          assert.match(draft.description, /enabled behavior/);
+          assert.doesNotMatch(draft.description, /KillSwitch|undefined/);
+        }
         if (failure === 'lost POST') throw new Error('No POST response');
         return Response.json({ pullRequestId: 42 });
       }
@@ -168,24 +183,26 @@ function response(dir, data) {
   return [{ path, mediaType: 'application/json' }];
 }
 
-async function verified(repo, inputs, base, execute, ado, agent = () => ({})) {
+const ks = { executeGraduation, advance, finish };
+
+async function verified(repo, inputs, base, execute, ado, agent = () => ({}), flow = ks) {
   const dir = () => mkdtempSync(join(base, 'step-'));
-  let { context } = await executeGraduation(repo, inputs, dir(), execute, ado);
-  ({ context } = advance(repo, { context, step: 'diagnose' }, dir(), execute));
+  let { context } = await flow.executeGraduation(repo, inputs, dir(), execute, ado);
+  ({ context } = flow.advance(repo, { context, step: 'diagnose' }, dir(), execute));
   for (let round = 1; round <= 3; round++) {
     for (const step of ['apply', 'review']) {
       const state = read(context);
       const data = { id: state.id, ...(step === 'apply' ? { edits: [] } : { findings: [] }), ...agent(state, step, round) };
-      ({ context } = advance(repo, { context, step, response: response(dir(), data) }, dir(), execute));
+      ({ context } = flow.advance(repo, { context, step, response: response(dir(), data) }, dir(), execute));
     }
   }
-  ({ context } = advance(repo, { context, step: 'final' }, dir(), execute));
+  ({ context } = flow.advance(repo, { context, step: 'final' }, dir(), execute));
   return context;
 }
 
-async function graduate(repo, inputs, base, execute, ado, agent) {
-  const context = await verified(repo, inputs, base, execute, ado, agent);
-  return finish(repo, { ...inputs, context }, mkdtempSync(join(base, 'deliver-')), ado);
+async function graduate(repo, inputs, base, execute, ado, agent, flow = ks) {
+  const context = await verified(repo, inputs, base, execute, ado, agent, flow);
+  return flow.finish(repo, { ...inputs, context }, mkdtempSync(join(base, 'deliver-')), ado);
 }
 
 test('cleanup runs even on green and addresses lint and review feedback without repeating X-Killer', async t => {
@@ -549,14 +566,215 @@ test('prepare installs once on the synchronized checkout and stops on failure or
   assert.throws(() => prepare(repo, { workspace }, () => write('rush.json', '{}')), /not clean/);
 });
 
-for (const template of ['killswitch-graduation', 'killswitch-graduation-inline']) {
+const flightFlow = { executeGraduation: executeFlight, advance: advanceFlight, finish: finishFlight };
+const flightFile = 'editor/src/Flights.ts';
+const registry = 'odsp-common/ecs-flight/src/EcsClientFlights.json';
+const manifest = { 'Demo Feature': 0, 'Demo Feature v2': 1, NotInCode: 2 };
+const forCall = '_SPFlight.isEnabled(60539 /* new toolbar */)';
+const ecsCall = "_SPFlight.isEcsFlightEnabled('Demo Feature')";
+const flightSource = `import { _SPFlight } from '@microsoft/sp-core-library';
+import { isEcsFlightEnabled as active } from '@msinternal/ecs-flight';
+export function showToolbar() { return ${forCall}; }
+export const old = () => readState() && !${ecsCall};
+export const modern = () => active("Demo Feature") && _SPFlight.isEcsFlightEnabled('Demo Feature v2');
+`;
+const killerResult = `Graduated 1 Flight(s) successfully.
+| 60539 | showToolbar | ${flightFile} |
+Running prettier...`;
+
+function flightFixture(t, flight, create_pr = false, files = {}) {
+  const f = fixture(t, null, {
+    [flightFile]: flightSource, [registry]: JSON.stringify(manifest),
+    'editor/src/Flights.test.ts': `test("fixture only", () => expect(active('NotInCode')).toBe(false));\n`,
+    ...files
+  });
+  const { workspace } = f.inputs.candidates;
+  const { candidates, evidence } = detectFlight(f.repo, { workspace, flight, create_pr }, mkdtempSync(join(f.base, 'scan-')));
+  assert.deepEqual(read(evidence), candidates);
+  f.inputs = { candidates, approved_targets: structuredClone(candidates), create_pr };
+  return f;
+}
+
+test('Flight resolves one exact name or number, never a manifest bit, partial match or list', () => {
+  assert.deepEqual(identify(' 60539 ', manifest), { kind: 'FoR', id: '60539' });
+  assert.deepEqual(identify('Demo Feature', manifest), { kind: 'ECS', id: 'Demo Feature' });
+  for (const value of [null, 60539, '', ' ', '0', '060539', '60539,60540', '60539 60540', '--pr', 'demo feature', 'Demo', 'toString']) {
+    assert.throws(() => identify(value, manifest), /one FoR|number|exact ECS/);
+  }
+  assert.throws(() => identify('60539', { '60539': 0 }), /Ambiguous/);
+});
+
+test('Flight binds imports and literal constants, rejects shadowing and avoids consuming side effects', () => {
+  const ts = parser(process.cwd());
+  const source = `import { _SPFlight as gate } from '@microsoft/sp-core-library';
+enum Features { First = 60539, Second = 60540 }
+const key = 'Demo Feature';
+export function showIt() { return gate.isEnabled(Features.First); }
+export class Options { static first() { return gate.isEcsFlightEnabled(key); } }`;
+  const info = (code, id = 'Demo Feature') => analyze(ts, flightFile, code, identify(id, manifest));
+  assert.equal(info(source, '60539').targets[0].name, 'showIt');
+  assert.equal(info(source).targets[0].name, 'first');
+  const mixed = source.replace("'Demo Feature'", "('Demo Feature' as const)") + "\ngate.isEcsFlightEnabled('Demo Feature');";
+  assert.equal(info(mixed).targets.length, 2);
+  for (const exposed of [source.replace('enum Features', 'export enum Features'), `${source}\nexport { Features };`]) {
+    assert.throws(() => info(exposed, '60539'), /unsupported/i);
+  }
+  for (const code of [
+    source.replace('static first()', 'static first(gate)'),
+    source.replace('@microsoft/sp-core-library', 'another-module'),
+    source.replace('const key', 'let key'),
+    source.replace('isEcsFlightEnabled(key)', 'isEcsFlightEnabled(key, mutate())'),
+    source.replace('gate.isEcsFlightEnabled', 'gate?.isEcsFlightEnabled')
+  ]) assert.throws(() => info(code), /unsupported/i);
+});
+
+test('Flight catches disabled direct results and changes to the polarity of a sibling gate', () => {
+  const repo = { dir: process.cwd() };
+  const ts = parser(repo.dir);
+  const flight = identify('60539', manifest);
+  const source = `import { _SPFlight } from '@microsoft/sp-core-library';
+export function allow() { return ${forCall}; }
+export const legacy = () => !${forCall};
+export const both = () => ${forCall} && _SPFlight.isEnabled(12345);
+`;
+  const approved = { flight, targets: analyze(ts, flightFile, source, flight).targets };
+  const enabled = source.replace(`return ${forCall};`, 'return true;').replace(`!${forCall}`, 'false').replace(`${forCall} && `, '');
+  checkSource(repo, approved, flightFile, source, enabled);
+  for (const wrong of [enabled.replace('return true;', 'return false;'), enabled.replace('=> false;', '=> true;')]) {
+    assert.throws(() => checkSource(repo, approved, flightFile, source, wrong), /enabled behavior/);
+  }
+  const negated = enabled.replace('=> _SPFlight', '=> !_SPFlight');
+  assert.throws(() => checkSource(repo, approved, flightFile, enabled, negated), /Unapproved control/);
+  assert.throws(() => checkSource(repo, approved, flightFile, enabled, enabled.replace('12345);', '12345) === false;')), /Unapproved control/);
+});
+
+test('Flight checks same-named local results independently in each branch', () => {
+  const repo = { dir: process.cwd() };
+  const flight = identify('Demo Feature', manifest);
+  const source = `import { isEcsFlightEnabled as active } from '@msinternal/ecs-flight';
+export function choose(positive: boolean) {
+  if (positive) { const on = active('Demo Feature'); return on; }
+  else { const on = !active('Demo Feature'); return on; }
+}`;
+  const approved = { flight, targets: analyze(parser(repo.dir), flightFile, source, flight).targets };
+  const enabled = source.replaceAll("active('Demo Feature')", 'true');
+  checkSource(repo, approved, flightFile, source, enabled);
+  for (const wrong of [enabled.replace('= true', '= false'), enabled.replace('!true', 'true')]) {
+    assert.throws(() => checkSource(repo, approved, flightFile, source, wrong), /enabled behavior/);
+  }
+});
+
+test('Flight refuses rather than partially graduating a key also passed indirectly', () => {
+  const ts = parser(process.cwd());
+  const flight = identify('Demo Feature', manifest);
+  for (const indirect of [
+    `_SPFlight['isEcsFlightEnabled']('Demo Feature');`,
+    `const flag = _SPFlight.isEcsFlightEnabled; flag('Demo Feature');`,
+    `const name = 'Demo Feature'; active(name); active(name ?? 'other');`,
+    `const name = 'Demo Feature'; active(name); export { name };`
+  ]) assert.throws(() => analyze(ts, flightFile, flightSource + indirect, flight), /unsupported|ambiguous/i, indirect);
+});
+
+test('Flight rejects incomplete or failed FoR output even if the command exits zero', () => {
+  const scan = { flight: { id: '60539' }, targets: [{ path: flightFile, reportedName: 'showToolbar' }] };
+  confirmKiller(killerResult.replace(flightFile, `../${flightFile}`), scan);
+  confirmKiller(killerResult.replace(`showToolbar | ${flightFile}`, `show | ${flightFile} |\n| | Toolbar |`), scan);
+  for (const output of [
+    'Flight ID not found: 60539', 'No Flight found.', killerResult.replace('60539', '605390'),
+    killerResult.replace(flightFile, 'other/Unknown.ts'), killerResult.replace('Running prettier...', ''),
+    killerResult.replace(flightFile, `archive/${flightFile}`), killerResult.replace('showToolbar', 'otherGate'),
+    killerResult.replace('Graduated 1', 'Graduated 2'),
+    `${killerResult}\nError: save failed`, `${killerResult}\nFailed to run prettier.`,
+    `Flight can only be graduated locally: 60539\n${killerResult}`
+  ]) assert.throws(() => confirmKiller(output, scan), /did not confirm FoR 60539/);
+});
+
+test('Flight ECS replaces only approved calls before cleanup, rechecks repairs and leaves the manifest and Draft alone', async t => {
+  const { repo, inputs, base, execute, calls } = flightFixture(t, 'Demo Feature', false, {
+    'editor/src/__mocks__/Gate.ts': flightSource.replaceAll('Demo Feature', 'NotInCode'),
+    'editor/src/__fixtures__/Gate.ts': flightSource.replaceAll('Demo Feature', 'NotInCode')
+  });
+  const { candidates } = inputs;
+  assert.equal(candidates.targets.length, 2);
+  assert.throws(() => scan(repo, candidates.workspace, 'NotInCode', false), /No supported ECS application call/);
+  await assert.rejects(executeFlight(repo, { ...inputs, create_pr: true }, base, execute), /Draft choice/);
+  const altered = structuredClone(candidates);
+  altered.targets.pop();
+  await assert.rejects(executeFlight(repo, { ...inputs, approved_targets: altered, candidates: altered }, base, execute), /differs/);
+  assert.equal(repo.branch(), 'main');
+  const result = await graduate(repo, inputs, base, execute, null, (state, step, round) => {
+    if (step !== 'apply' || round !== 1) return {};
+    const text = state.files[flightFile];
+    assert.equal(text, flightSource.replace(ecsCall, 'true').replace('active("Demo Feature")', 'true'));
+    return { edits: [{ path: flightFile, before: 'true && _SPFlight.', after: '_SPFlight.', reason: 'Keep sibling gate' }] };
+  }, flightFlow);
+  assert.equal(repo.branch(), 'flight-preview/run-1');
+  assert.equal(result.pr_url, '');
+  assert.deepEqual(result.validation_results.paths, [flightFile]);
+  assert.equal(readFileSync(join(repo.dir, registry), 'utf8'), JSON.stringify(manifest));
+  assert.equal(read(result.evidence).history[0].edits.length, 1);
+  assert.equal(calls.filter(c => c[1] === 'test').length, 3);
+  assert.ok(!calls.some(c => ['push', 'POST', 'commit'].includes(c[0]) || c.includes('flight-killer') || c.includes('ks-killer')));
+});
+
+test('Flight FoR executes once without package or PR flags and publishes only the validated draft', async t => {
+  const { repo, inputs, base, execute, write, ado, calls } = flightFixture(t, '60539', true);
+  let runs = 0;
+  const result = await graduate(repo, inputs, base, (cwd, exe, args) => {
+    if (args[0] !== 'flight-killer') return execute(cwd, exe, args);
+    assert.equal(exe, 'rush');
+    assert.deepEqual(args, ['flight-killer', '--id', '60539']);
+    runs++;
+    write(flightFile, flightSource.replace(forCall, 'true'));
+    repo.git('add', flightFile);
+    return killerResult;
+  }, ado, undefined, flightFlow);
+  assert.equal(runs, 1);
+  assert.equal(result.validation_results.branch, 'user/demo/graduate-flight-run-1');
+  assert.equal(repo.branch(), 'main');
+  assert.match(result.pr_url, /pullrequest\/42$/);
+  assert.equal(calls.filter(c => c[0] === 'POST').length, 1);
+  assert.deepEqual(read(result.evidence).commands, ['rush build -t @msinternal/x-killer', 'rush flight-killer --id 60539']);
+});
+
+test('Flight FoR cannot unstage or deliver a partial result', async t => {
+  const { repo, inputs, base, execute, write, calls } = flightFixture(t, '60539', false, {
+    [flightFile]: flightSource + `export const duplicate = () => ${forCall};\n`
+  });
+  await assert.rejects(executeFlight(repo, inputs, base, (cwd, exe, args) => {
+    if (args[0] !== 'flight-killer') return execute(cwd, exe, args);
+    write(flightFile, flightSource + 'export const duplicate = () => true;\n');
+    repo.git('add', flightFile);
+    return killerResult;
+  }), /60539 remains/);
+  assert.equal(repo.git('diff', '--cached', '--name-only').trim(), flightFile);
+  assert.ok(!calls.some(c => ['push', 'POST', 'restore'].includes(c[0])));
+});
+
+test('Flight blocks an Agent edit to a sibling control before it changes the checkout', async t => {
+  const { repo, inputs, base, execute } = flightFixture(t, 'Demo Feature');
+  const dir = () => mkdtempSync(join(base, 'job-'));
+  const initial = await executeFlight(repo, inputs, dir(), execute);
+  const { context } = advanceFlight(repo, { step: 'diagnose', context: initial.context }, dir(), execute);
+  const { id } = read(context);
+  const before = repo.git('diff');
+  const reply = edits => advanceFlight(repo, { context, step: 'apply', response: response(base, { id, edits }) }, dir(), execute);
+  assert.throws(() => reply([{ path: flightFile, before: forCall, after: 'true', reason: 'Other gate' }]), /Unapproved control/);
+  assert.equal(repo.git('diff'), before);
+  assert.throws(() => reply([{ path: registry, delete: true, reason: 'Stale' }]), /snapshot/);
+  assert.equal(repo.git('diff'), before);
+});
+
+for (const template of ['killswitch-graduation', 'killswitch-graduation-inline', 'flight-graduation', 'flight-graduation-inline']) {
   test(`${template} prepares before scanning and gates the exact scan and publication flag`, () => {
     checkTemplate(template);
   });
 }
 
 function checkTemplate(template) {
-  const graph = JSON.parse(readFileSync(`example_workflows/${template}.json`));
+  const flight = template.startsWith('flight-');
+  const text = readFileSync(`example_workflows/${template}.json`, 'utf8');
+  const graph = JSON.parse(text);
   const node = id => graph.nodes.find(n => n.id === id);
   const sourceOf = (id, input) => {
     const index = node(id).inputs.findIndex(i => i.name === input);
@@ -567,10 +785,10 @@ function checkTemplate(template) {
   };
   assert.deepEqual(sourceOf(3, 'workspace'), ['McPrepareOdspWebDependencies', 'workspace']);
   assert.deepEqual(sourceOf(14, 'workspace'), ['McSyncOdspWeb', 'workspace']);
-  assert.ok(Buffer.byteLength(JSON.stringify(graph)) <= 65536);
+  assert.ok(Buffer.byteLength(text) <= 65536);
   for (const n of graph.nodes.filter(n => n.properties.aux_id)) {
     assert.equal(n.properties.aux_id, 'tonghaoch/mc-automation-nodes');
-    assert.equal(n.properties.ver, 'v0.0.6');
+    assert.equal(n.properties.ver, flight ? 'v0.0.7' : 'v0.0.6');
     assert.deepEqual(sourceOf(n.id, 'codespace'), ['FactoryLoadCodespace', 'CODESPACE']);
   }
   const syncDefinition = JSON.parse(readFileSync('nodes/sync-odsp-web/node.json'));
@@ -581,8 +799,20 @@ function checkTemplate(template) {
   assert.deepEqual(node(2).inputs.map(i => i.name), Object.keys(syncDefinition.inputs));
   assert.deepEqual(node(2).widgets_values, ['main', false, false]);
   assert.deepEqual(node(2).outputs.map(o => o.name), syncDefinition.outputs.map(o => o.name));
+  if (flight) {
+    assert.equal(node(3).type, 'McDetectFlight');
+    assert.equal(node(3).inputs.find(i => i.name === 'flight').type, 'STRING');
+    assert.equal(node(3).widgets_values[0], '');
+    assert.deepEqual(sourceOf(3, 'create_pr'), sourceOf(10, 'create_pr'));
+    assert.deepEqual(sourceOf(8, 'values.c'), ['McDetectFlight', 'summary']);
+    assert.equal(node(10).type, 'McExecuteFlight');
+    assert.equal(node(31).type, 'McPublishFlightGraduation');
+    assert.equal(node(17).type, 'McCheckFlightGraduation');
+    assert.doesNotMatch(text, /Mc(?:DetectKillSwitches|ExecuteKillSwitches|CheckKsGraduation|PublishKsGraduation)|ks-context\.json/);
+  }
   const inline = template.endsWith('-inline');
-  for (const [id, skill] of [[4, 'ks-analysis'], [15, 'ks-cleanup-and-repair'], [16, 'ks-review']]) {
+  const prefix = flight ? 'flight' : 'ks';
+  for (const [id, skill] of [[4, `${prefix}-analysis`], [15, `${prefix}-cleanup-and-repair`], [16, `${prefix}-review`]]) {
     const text = readFileSync(`${skill}/SKILL.md`, 'utf8');
     assert.ok(text.startsWith(`---\nname: ${skill}\ndescription: `));
     assert.equal(node(id).type, inline ? 'FactoryLoadSkillText' : 'FactoryLoadSkill');
