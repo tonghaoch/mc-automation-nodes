@@ -48,8 +48,9 @@ function workspaceDiff(repo, state) {
   requireThat(repo.branch() === state.branch && repo.head() === workspace.sha, 'Branch or HEAD moved during graduation.');
   requireThat(!repo.git('ls-files', '--others', '--exclude-standard', '-z'), 'Unexpected untracked files.');
   const text = repo.git('diff', ...flags, workspace.sha);
-  const baseline = family === 'bug' && !state.plan.test.added && !state.settled &&
-    (!state.patchHash || state.patchHash === digest(''));
+  const baseline = !state.settled && (
+    (family === 'bug' && !state.plan.test.added && (!state.patchHash || state.patchHash === digest(''))) ||
+    (family === 'flight' && state.pendingSelection && state.plan.retirements.length && state.patchHash === digest('')));
   requireThat((text || baseline) && Buffer.byteLength(text) <= contextLimit, 'Expected a bounded, nonempty patch.');
   return text;
 }

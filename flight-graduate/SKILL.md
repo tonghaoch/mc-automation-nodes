@@ -13,7 +13,7 @@ run product code, invoke a graduation CLI, change rollout, commit or publish.
    tracked code, then search again for the symbols it defines, imports, aliases,
    re-exports, wrapper methods and callers. Read definitions, not just matching lines.
    Follow constants, dot and bracket members, destructuring, enums, cross-package
-   imports, conditions, negations and product-specific readers. Check tests for intent.
+   imports, public exports, forwarding helpers, conditions and negations. Check tests for intent.
    Do not count comments, tests, mocks, declarations alone, debug overrides, or
    the registry as gates. Never edit the registry, configuration or generated code.
 2. FoR is a numeric ExpFeature number. Look for `_SPFlight.isEnabled`, numeric
@@ -41,8 +41,9 @@ run product code, invoke a graduation CLI, change rollout, commit or publish.
    experiment, KillSwitch and logging behavior survive. For `ODB: 60539`, the
    exact initializer is `60539`, not the property or the surrounding call.
    A `makeFlightCheck` factory initializer becomes `() => true` or `() => false`.
-   Do not discard argument side effects or a protected fallback. A later Agent
-   cleans up the resulting code and tests.
+   Do not discard argument side effects or a protected fallback. For pure check
+   functions these replacements are only a preview. Identify their definitions,
+   callers and re-exports for complete removal, not permanent true/false functions.
 
 For these paired helpers, replace the whole call with the indicated expression,
 using the original arguments and local import names. If a required binding is

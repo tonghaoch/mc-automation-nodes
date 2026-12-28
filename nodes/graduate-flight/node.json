@@ -1,7 +1,7 @@
 {
   "name": "McExecuteFlight",
-  "display_name": "Apply Flight graduation",
-  "description": "Check the Agent's proposed replacements against the requested commit, boolean gates and ON/OFF choice before applying a local patch.",
+  "display_name": "Prepare Flight graduation",
+  "description": "Check the Agent's replacements against the commit, gates and ON/OFF choice. Pure gate functions and their callers must be cleaned together before writing the patch.",
   "category": "ODSP/Web",
   "python_module": "custom_nodes.mc_odsp_automation_nodes",
   "output_node": false,

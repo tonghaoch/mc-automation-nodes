@@ -1,51 +1,14 @@
+import { posix } from 'node:path';
 import { parser, projectsAt, requireThat } from './workspace.mjs';
 import { bindings, matchesLiteral, pinnedSourceChecker, sourceFile } from './bindings.mjs';
+import { booleanUse, mockField, mockFunction, wrapperReferences } from './wrappers.mjs';
 
 export const pathLimit = 256;
 const fixture = /(?:^|\/)(?:__(?:tests|mocks|fixtures)__|tests?|mocks?|fixtures|integration-tests|functional-tests|playwright)(?:\/|$)|\.(?:test|spec|mock|stories|d)\.tsx?$/i;
 const control = /flight|feature|enabled|experiment|variant|activated|flag|setting/i;
 const position = node => node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1;
 const location = node => `${node.getSourceFile().fileName}:${position(node)}`;
-
-function booleanUse(ts, node, blocks) {
-  const k = ts.SyntaxKind;
-  let inverted = false;
-  let direct = true;
-  while (node.parent) {
-    const parent = node.parent;
-    if (ts.isPrefixUnaryExpression(parent) && parent.operator === k.ExclamationToken) {
-      inverted = !inverted;
-    } else if (ts.isBinaryExpression(parent)) {
-      const op = parent.operatorToken.kind;
-      if (op === k.AmpersandAmpersandToken || op === k.BarBarToken) {
-        direct = false;
-      } else {
-        const other = ts.skipOuterExpressions(parent.left === node ? parent.right : parent.left);
-        if (![k.TrueKeyword, k.FalseKeyword].includes(other.kind) ||
-            ![k.EqualsEqualsEqualsToken, k.ExclamationEqualsEqualsToken].includes(op)) break;
-        if ((op === k.EqualsEqualsEqualsToken) === (other.kind === k.FalseKeyword)) inverted = !inverted;
-      }
-    } else if (!ts.isOuterExpression(parent) || parent.expression !== node) break;
-    node = parent;
-  }
-  if (!direct) return { inverted };
-  if (ts.isReturnStatement(node.parent) && ts.isBlock(node.parent.parent) && node.parent.parent.statements.length === 1) {
-    node = node.parent.parent;
-  }
-  const fn = node.parent;
-  const owner = ts.isArrowFunction(fn) ? fn.parent : fn;
-  if (!(ts.isFunctionDeclaration(owner) || ts.isMethodDeclaration(owner) || ts.isVariableDeclaration(owner)) ||
-      !owner.name || !ts.isIdentifier(owner.name)) return { inverted };
-  const name = owner.name.text;
-  const scope = [];
-  for (let parent = owner.parent; parent; parent = parent.parent) {
-    if (parent.name && ts.isIdentifier(parent.name)) scope.unshift(parent.name.text);
-    else if (blocks.has(parent)) scope.unshift(`#${blocks.get(parent)}`);
-  }
-  const local = ts.isVariableDeclaration(owner) && !ts.isArrowFunction(fn) &&
-    !owner.parent.parent.modifiers?.some(m => m.kind === k.ExportKeyword);
-  return { inverted, name: local ? null : name, slot: [...scope, name].join('.') };
-}
+const moduleKey = (path, from) => from.startsWith('.') ? posix.join(posix.dirname(path), from) : from;
 
 function holder(ts, node, flight) {
   if (!matchesLiteral(ts, node, flight)) return false;
@@ -82,17 +45,23 @@ export function analyze(ts, files, flight, projectOf, direction) {
     if (ts.isPropertyAssignment(node) && ['ODC', 'ECS', 'OneDrive', 'Fallback'].includes(node.name.text)) return false;
     return !!resolve(node) || dynamicLookup(node) || ts.forEachChild(node, containsTarget);
   }
-  function record(node, mode, after) {
+  function record(node, mode, after, from) {
     if (targets.has(node)) return;
     requireThat(targets.size < 64, 'More than 64 Flight substitutions. Review the scope manually.');
     const path = node.getSourceFile().fileName;
     const evidence = node.getText();
     requireThat(evidence.length <= 2048, `Review unusually long call at ${location(node)}.`);
-    const { name, slot, inverted } = booleanUse(ts, node, blocks);
+    const use = booleanUse(ts, node, blocks);
+    const { slot, inverted, callable } = use;
+    requireThat(!use.defaultExport, `Cannot trace default Flight export at ${location(node)}. No partial graduation.`);
+    const name = mode === 'factory' ? node.parent.name.text : use.name;
+    requireThat(mode !== 'factory' || name, `Unnamed Flight factory at ${location(node)}.`);
     paths.add(path);
     targets.set(node, { path, line: position(node), start: node.getStart(), end: node.end, evidence, mode,
-      ...after && { after },
+      ...after && { after }, ...name && (mode === 'factory' || (callable && (mode === 'boolean' ||
+        after === 'true' || after === 'false'))) && { retire: true },
       ...ts.isCallExpression(node) && { reader: node.expression.getText() },
+      ...from && { readerModule: moduleKey(path, from) },
       name: name ?? null, ...slot ? { slot, inverted } : {} });
   }
   function inspectCall(call) {
@@ -100,7 +69,7 @@ export function analyze(ts, files, flight, projectOf, direction) {
     if (!arg) return;
     const pair = pairedRead(call, direction);
     const value = pair?.target ?? resolve(arg);
-    const { name, receiver } = method(call);
+    const { name, receiver, spec } = method(call);
     const looksLikeGate = control.test(name ?? call.expression.getText());
     const problem = `Ambiguous or unsupported ${flight.kind} gate at ${location(call)}.`;
     if (!value) {
@@ -138,7 +107,7 @@ export function analyze(ts, files, flight, projectOf, direction) {
         if (value.chain.length) descriptors.add(`${value.prop.getSourceFile().fileName}:${value.prop.getText()}`);
       }
     }
-    record(call, pair ? 'paired' : kind === 'factory' ? 'factory' : 'boolean', pair?.after);
+    record(call, pair ? 'paired' : kind === 'factory' ? 'factory' : 'boolean', pair?.after, spec?.from);
   }
   function visit(node) {
     if (ts.isBlock(node) || ts.isCaseBlock(node) || ts.isForStatement(node)) blocks.set(node, blocks.size);
@@ -191,17 +160,51 @@ export function analyze(ts, files, flight, projectOf, direction) {
   return { targets: [...targets.values()], paths, exports, unresolved, holders: [...holders].sort(), descriptors: [...descriptors] };
 }
 
-export function controlFacts(ts, path, text, { flight, targets, descriptors = [] }) {
+function retiredMock(ts, node, targets, keys) {
+  const field = ts.findAncestor(node, ts.isPropertyAssignment);
+  const mock = field && mockField(ts, field);
+  if (!mock) return false;
+  const property = field.name.text;
+  const parent = ts.findAncestor(field.parent, ts.isPropertyAssignment);
+  const reader = parent ? `${parent.name.text}.${property}` : property;
+  const from = moduleKey(node.getSourceFile().fileName, mock.from);
+  return keys.has(mock.key) || targets.some(t => t.readerModule === from && t.reader === reader);
+}
+
+export function controlFacts(ts, path, text, { flight, targets, descriptors = [], paths = [], retirements = [] }) {
   const file = sourceFile(ts, path, text);
   const checker = pinnedSourceChecker(ts, new Map([[path, file]]));
   const { method, declaration, resolve } = bindings(ts, checker, flight);
   const printer = ts.createPrinter({ removeComments: true });
   const print = node => node && printer.printNode(ts.EmitHint.Expression, node, file);
   const blocks = new Map(), results = new Map(), controls = [];
+  const testFile = fixture.test(path);
+  const retiredKeys = new Set(retirements.find(r => r.path === path)?.keys);
+  const subjects = new Set();
   let references = 0;
+  function recordControl(node) {
+    const { name, spec } = method(node);
+    const expr = node.expression.getText();
+    if (!control.test(name ?? '') && !targets.some(t => t.path === path && t.reader === expr)) return;
+    if (testFile && ts.isIdentifier(node.expression) && mockFunction(ts, declaration(node.expression))) {
+      if (retiredMock(ts, node, targets, retiredKeys)) return;
+    } else if (retiredKeys.has(expr) || (!node.arguments.length && targets.some(t => !t.retire && t.name && t.name === name))) return;
+    const value = node.arguments.length && ts.skipOuterExpressions(node.arguments[0]);
+    const fact = [spec, booleanUse(ts, node, blocks).inverted, print(node), value && print(declaration(value)?.initializer)];
+    if (testFile && value && ts.isIdentifier(node.expression) && spec?.from.startsWith('.') &&
+        !/flight|feature|experiment|variant|activated|flag|setting|enabled$/i.test(name)) {
+      const source = moduleKey(path, spec.from);
+      if (paths.includes(`${source}.ts`) || paths.includes(`${source}.tsx`)) {
+        const key = JSON.stringify(fact);
+        if (subjects.has(key)) return;
+        subjects.add(key);
+      }
+    }
+    controls.push(fact);
+  }
   function visit(node) {
     if (ts.isBlock(node) || ts.isCaseBlock(node) || ts.isForStatement(node)) blocks.set(node, blocks.size);
-    if (!fixture.test(path) && matchesLiteral(ts, node, flight)) references++;
+    if (!testFile && matchesLiteral(ts, node, flight)) references++;
     if (ts.isPropertyAssignment(node) && ['ODB', 'ODBECS', 'ODC', 'ECS', 'OneDrive', 'serviceSetting'].includes(node.name.text)) {
       const target = node.name.text === (flight.kind === 'ECS' ? 'ODBECS' : 'ODB') && resolve(node.initializer);
       if (!target && !descriptors.includes(`${path}:${node.getText()}`)) controls.push([node.name.text, print(node.initializer)]);
@@ -210,14 +213,7 @@ export function controlFacts(ts, path, text, { flight, targets, descriptors = []
       const { slot, inverted } = booleanUse(ts, node, blocks);
       if (slot) results.set(slot, (node.kind === ts.SyntaxKind.TrueKeyword) !== inverted);
     }
-    if (ts.isCallExpression(node)) {
-      const { name, spec } = method(node);
-      const targetWrapper = !node.arguments.length && targets.some(t => t.name && t.name === name);
-      if (!targetWrapper && (control.test(name ?? '') || targets.some(t => t.path === path && t.reader === node.expression.getText()))) {
-        const value = node.arguments.length && ts.skipOuterExpressions(node.arguments[0]);
-        controls.push([spec, booleanUse(ts, node, blocks).inverted, print(node), value && print(declaration(value)?.initializer)]);
-      }
-    }
+    if (ts.isCallExpression(node)) recordControl(node);
     ts.forEachChild(node, visit);
   }
   visit(file);
@@ -253,8 +249,8 @@ export function flightPlan(repo, request, reply, editable) {
   const projectOf = projectsAt(repo, sha);
   const files = new Map();
   let bytes = 0;
-  function load(path) {
-    requireThat(typeof path === 'string' && editable(path) && /\.tsx?$/.test(path) && !fixture.test(path) &&
+  function load(path, includeFixtures = false) {
+    requireThat(typeof path === 'string' && editable(path) && /\.tsx?$/.test(path) && (includeFixtures || !fixture.test(path)) &&
       !path.startsWith('odsp-common/ecs-flight/'), `Not an editable Flight source: ${path}.`);
     if (!files.has(path)) {
       const text = repo.git('show', `${sha}:${path}`);
@@ -264,13 +260,13 @@ export function flightPlan(repo, request, reply, editable) {
     }
     return files.get(path);
   }
-  function search(terms, wholeWord) {
+  function search(terms, wholeWord, includeFixtures = false) {
     const hits = repo.git('grep', '-IlzF', ...wholeWord ? ['-w'] : [], ...terms.flatMap(t => ['-e', t]),
       sha, '--', '*.ts', '*.tsx').split('\0').filter(Boolean);
     const paths = hits.map(spec => {
       requireThat(spec.startsWith(`${sha}:`), 'Unexpected Git search result.');
       return spec.slice(sha.length + 1);
-    }).filter(path => !fixture.test(path) && !path.startsWith('odsp-common/ecs-flight/'));
+    }).filter(path => (includeFixtures || !fixture.test(path)) && !path.startsWith('odsp-common/ecs-flight/'));
     requireThat(paths.length <= pathLimit, 'Too many Flight search matches. Review the scope manually.');
     return paths;
   }
@@ -303,13 +299,17 @@ export function flightPlan(repo, request, reply, editable) {
     requireThat(edit.after === site.after, `Wrong ${direction} replacement at ${site.path}:${site.line}.`);
   }
   requireThat(!remaining.length, `Unexpected Flight edit at ${remaining[0]?.path}:${remaining[0]?.line}.`);
-  const names = new Set(targets.map(t => t.name).filter(Boolean));
+  const names = new Set(targets.filter(t => !t.retire).map(t => t.name).filter(Boolean));
   if (names.size) {
     for (const path of search([...names], true)) if (!paths.has(path) && wrapperUses(ts, load(path), names)) paths.add(path);
   }
+  const retirements = wrapperReferences(ts, files, targets, projectOf, terms => {
+    for (const path of search(terms, true, true)) load(path, true);
+  });
+  for (const ref of retirements) paths.add(ref.path);
   const scope = [...new Set([...paths].map(path => projectOf(path).projectFolder))].sort();
   requireThat(scope.length <= 3, 'Flight references span more than three Rush projects. Review the scope manually.');
-  const plan = { ...request, targets, holders, descriptors, paths: [...paths].sort(), scope };
+  const plan = { ...request, targets, holders, descriptors, retirements, paths: [...paths].sort(), scope };
   requireThat(Buffer.byteLength(JSON.stringify(plan)) < 48_000, 'Flight evidence exceeds the handoff limit.');
   return plan;
 }

@@ -2,9 +2,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { controlFacts, pathLimit, remainingHolder, selectedSource } from './scan.mjs';
+import { remainingWrapper } from './wrappers.mjs';
 import { parser, requireThat } from './workspace.mjs';
 
 export const family = 'flight';
+export { selectedSource };
 
 export function checkRepairPaths(repo, state, changes) {
   const paths = new Set([...state.paths, ...changes.keys()]);
@@ -33,8 +35,26 @@ export function checkSource(repo, plan, path, old, next) {
   }
 }
 
-export function remainingDeclarations(repo, { flight, holders }) {
+export function wrapperFailures(repo, plan, changes = new Map()) {
   const failures = [];
+  for (const ref of plan.retirements) {
+    const file = join(repo.dir, ref.path);
+    const text = changes.has(ref.path) ? changes.get(ref.path) : existsSync(file) ? readFileSync(file, 'utf8') : null;
+    if (text === null) continue;
+    const remaining = remainingWrapper(parser(repo.dir), ref, text);
+    if (!remaining) continue;
+    const at = `${ref.path}:${remaining.line}`;
+    const action = remaining.reversed ? `correct the opposite branch selected for ${remaining.name}` :
+      remaining.constant ? 'remove the constant helper or simplify the fixed condition at this call site' :
+      `remove the retired Flight helper ${remaining.name}, its exports, imports, calls and mocks`;
+    failures.push({ kind: 'retirement', label: `Flight cleanup at ${at}`, diagnostic: `${at}: ${action}. Keep ${plan.direction} at its consumers.` });
+  }
+  return failures;
+}
+
+export function remainingDeclarations(repo, plan) {
+  const { flight, holders } = plan;
+  const failures = wrapperFailures(repo, plan);
   for (const path of holders) {
     const file = join(repo.dir, path);
     if (!existsSync(file)) continue;
@@ -48,6 +68,11 @@ export function checkTargets(repo, state, paths) {
   const { workspace, flight, targets, scope, createPr } = state.plan;
   requireThat(paths.length <= pathLimit, `Flight patch exceeds ${pathLimit} changed paths.`);
   requireThat(createPr === state.createPr && isDeepStrictEqual(scope, state.scope), 'Flight scope or Draft choice changed.');
+  requireThat(!state.pendingSelection, 'Flight cleanup is not applied.');
+  if (state.phase === 'verified') {
+    const [remaining] = wrapperFailures(repo, state.plan);
+    requireThat(!remaining, remaining?.diagnostic);
+  }
   requireThat(targets.every(t => paths.includes(t.path)), `Incomplete ${flight.kind} removal: ${flight.id}.`);
   for (const path of paths) {
     requireThat(state.patchHash || state.plan.paths.includes(path), `Change outside Flight references: ${path}.`);

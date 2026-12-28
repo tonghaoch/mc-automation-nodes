@@ -29,7 +29,7 @@ The default branch is `master`. Documentation on `master` can be newer than the 
 | Agent instructions | [Analysis](../skills/ks-analysis/SKILL.md), [cleanup](../ks-cleanup-and-repair/SKILL.md) and [review](../ks-review/SKILL.md) |
 | Graph wiring | [Template](../example_workflows/killswitch-graduation.json) and [inline template](../example_workflows/killswitch-graduation-inline.json) |
 | Flight input and direction | [Request](../nodes/flight-request/main.mjs) and [request binding](../nodes/flight-request/request.mjs) |
-| FoR and ECS evidence | [Source checks](../nodes/graduate-flight/scan.mjs) and [symbol bindings](../nodes/graduate-flight/bindings.mjs) |
+| FoR and ECS evidence | [Source checks](../nodes/graduate-flight/scan.mjs), [symbol bindings](../nodes/graduate-flight/bindings.mjs) and [wrapper references](../nodes/graduate-flight/wrappers.mjs) |
 | Flight transformation and control checks | [Execution](../nodes/graduate-flight/main.mjs) and [Flight policy](../nodes/graduate-flight/policy.mjs) |
 | Flight Agent instructions | [Local search and graduation](../flight-graduate/SKILL.md), [cleanup](../flight-cleanup-and-repair/SKILL.md) and [review](../flight-review/SKILL.md) |
 | Flight templates | [Build script](../scripts/prepare-pack.mjs) derives both from the corresponding KillSwitch graphs with separate workflow IDs and Flight-specific wiring. |
@@ -55,7 +55,7 @@ git status --short
 node -e "for(const name of require('node:fs').readdirSync('example_workflows')) { const g=require('./example_workflows/'+name); console.log(name,g.nodes.length,g.links.length); for(const n of g.nodes) if(n.properties.aux_id || n.type.startsWith('FactoryLoadSkill')) console.log(n.type,n.properties.aux_id,n.properties.ver) }"
 ```
 
-The KillSwitch templates pin `v0.0.6` with 32 nodes and 66 links. Flight targets `v0.0.10` with 29 nodes and 62 links. Both use node 7 for the Draft choice. The Bug templates target `v0.0.9` with 38 nodes and 78 links. Only Flight search and Bug investigation have a repository input. Only Bug exceptions and KillSwitch approval wait for a person. Factory resolves a new template after publication of its tag. Both Sync switches and the Draft switch default to `false`.
+The KillSwitch templates pin `v0.0.6` with 32 nodes and 66 links. Flight targets `v0.0.11` with 29 nodes and 62 links. Both use node 7 for the Draft choice. The Bug templates target `v0.0.9` with 38 nodes and 78 links. Only Flight search and Bug investigation have a repository input. Only Bug exceptions and KillSwitch approval wait for a person. Factory resolves a new template after publication of its tag. Both Sync switches and the Draft switch default to `false`.
 
 Keep [flight-analysis](../flight-analysis/SKILL.md) available for saved `v0.0.7` graphs. Load Skill resolves the latest pack even if a graph pins older program nodes. Neither new Flight template uses this skill.
 

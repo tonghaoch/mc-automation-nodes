@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
-import { requireThat, runNode } from './workspace.mjs';
+import { projectsAt, requireThat, runNode } from './workspace.mjs';
 import { bindRequest } from './request.mjs';
 import { flightPlan, selectedSource } from './scan.mjs';
-import { flightSummary } from './policy.mjs';
+import { flightSummary, wrapperFailures } from './policy.mjs';
 import { contextLimit, digest, editable, handoff, inspect, readJson } from './patch.mjs';
-import { applyPatch, filePatch } from './repair.mjs';
+import { applyPatch, filePatch, snapshot } from './repair.mjs';
 import { publisher } from './publish.mjs';
 
 export async function executeGraduation(repo, { request, response, create_pr: createPr }, dir = process.env.TMPDIR, ado) {
@@ -20,20 +20,38 @@ export async function executeGraduation(repo, { request, response, create_pr: cr
   }
   requireThat(reply.decision === 'graduate', 'Expected a Flight graduation proposal or a blocked result.');
   const plan = flightPlan(repo, request, reply, editable);
+  const paths = [...new Set(plan.targets.map(t => t.path))];
   let diff = '';
-  for (const path of new Set(plan.targets.map(t => t.path))) {
-    const text = repo.git('show', `${sha}:${path}`);
-    diff += filePatch(path, text, selectedSource(plan, path, text));
-    requireThat(Buffer.byteLength(diff) <= contextLimit, 'Flight source patch exceeds 12 MiB.');
+  if (!plan.retirements.length) {
+    for (const path of paths) {
+      const text = repo.git('show', `${sha}:${path}`);
+      diff += filePatch(path, text, selectedSource(plan, path, text));
+      requireThat(Buffer.byteLength(diff) <= contextLimit, 'Flight source patch exceeds 12 MiB.');
+    }
   }
   const publish = createPr ? await publisher(repo, ado) : null;
   const branch = publish?.name ?? `flight-preview/${repo.runId}`;
+  const state = { plan, scope: plan.scope, branch, createPr, ownerId: publish?.id ?? null, phase: 'diagnose', round: 1, history: [] };
+  if (plan.retirements.length) {
+    state.pendingSelection = true;
+    state.patchHash = digest('');
+    state.paths = paths;
+    state.checks = [];
+    state.failures = wrapperFailures(repo, plan);
+    snapshot(repo, state, { paths, projectOf: projectsAt(repo, sha), text: '' });
+    for (const ref of plan.retirements) {
+      requireThat(Object.hasOwn(state.files, ref.path), `Flight cleanup needs ${ref.path} in the source snapshot.`);
+    }
+    for (const path of paths) state.files[path] = selectedSource(plan, path, state.files[path]);
+  }
   repo.verify(workspace);
   repo.git('switch', '-c', branch, sha);
   try {
-    applyPatch(repo, dir, diff, () => repo.clean(branch, sha));
-    const state = { plan, scope: plan.scope, branch, createPr, ownerId: publish?.id ?? null, phase: 'diagnose', round: 1, history: [] };
-    state.patchHash = digest(inspect(repo, state).text);
+    if (state.pendingSelection) repo.clean(branch, sha);
+    else {
+      applyPatch(repo, dir, diff, () => repo.clean(branch, sha));
+      state.patchHash = digest(inspect(repo, state).text);
+    }
     return { ...handoff(state, dir, `${flightSummary(plan)} Cleanup and validation pending.`), plan };
   } catch (error) {
     throw new Error(`${error.message} Inspect ${branch}. No automatic cleanup or retry.`);

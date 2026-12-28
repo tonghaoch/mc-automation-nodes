@@ -47,7 +47,9 @@ Use the exact `stash_sha` or matching full hash, not a moving `stash@{0}`. On th
 
 ## Flight detection or execution fails
 
-If you see **Detect Flight**, **Approve the exact Flight** or a `rush flight-killer` command, the graph is older. Import the `v0.0.10` template after publication instead of changing tag strings in place. Select **ON** or **OFF** before Run.
+Import the `v0.0.11` template after publication instead of changing tag strings in an older graph. Select **ON** or **OFF** before Run. If a previous run left placeholder functions on a branch, preserve the changes and start from a clean synchronized `main`, not the partial patch.
+
+**Flight cleanup pending** means a complete patch has not been applied. Check the pending helper names and caller locations in `flight-context.json`. The next repair uses the same supplied preview. A retained wrapper, re-export, mock or constant condition can block delivery even if the Agent reports no findings.
 
 Use the FoR ExpFeature number, not a GridMgr definition ID. For ECS enter the exact key, including case and internal spaces. A missing manifest entry is a warning if the source proves the target. A registry entry, test or comment alone cannot establish a boolean gate. Do not edit the manifest. See [supported call forms](workflow.md#flight-detection-and-execution).
 

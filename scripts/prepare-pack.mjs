@@ -22,6 +22,7 @@ for (const [source, destinations, filename] of [
   ['detect-killswitches/scan.mjs', ['graduate-killswitches']],
   ['graduate-flight/scan.mjs', flight],
   ['graduate-flight/bindings.mjs', flight],
+  ['graduate-flight/wrappers.mjs', flight],
   ['graduate-killswitches/policy.mjs', ks],
   ['graduate-flight/policy.mjs', flight],
   ['graduate-killswitches/patch.mjs', ['graduate-flight', ...ks, ...flight, ...bug]],
@@ -58,7 +59,7 @@ const flightTypes = {
 for (const [suffix, id] of [['', '2a5097fa-6141-4ac4-a862-4446a4271578'], ['-inline', '7c806509-2162-4b00-a3a6-8568257448d9']]) {
   const graph = JSON.parse(readFileSync(`example_workflows/killswitch-graduation${suffix}.json`));
   graph.id = id;
-  graph.revision = 3;
+  graph.revision = 4;
   const preflight = new Set([6, 8, 9]);
   graph.nodes = graph.nodes.filter(n => !preflight.has(n.id));
   graph.links = graph.links.filter(([id, from, , to]) => id !== 63 && !preflight.has(from) && !preflight.has(to));
@@ -81,7 +82,8 @@ for (const [suffix, id] of [['', '2a5097fa-6141-4ac4-a862-4446a4271578'], ['-inl
   agent.inputs.find(input => input.name === 'code').link = 70;
   agent.widgets_values[0] = 'Use flight-graduate on flight-request.json and the pinned code checkout. Return one proposal in new_files. Never skip, publish or change rollout.';
   const execute = node(10);
-  execute.title = 'Verify and apply Flight edits';
+  execute.title = 'Verify and prepare Flight edits';
+  node(17).title = 'Prepare cleanup and diagnostics';
   execute.inputs.splice(1, 2, { name: 'request', type: '*', link: 12 }, { name: 'response', type: 'FILE', link: 13 });
   execute.outputs.push({ name: 'plan', type: '*', links: [] });
   node(31).inputs.splice(2, 2, { name: 'plan', type: '*', link: 63 });
@@ -96,7 +98,7 @@ for (const [suffix, id] of [['', '2a5097fa-6141-4ac4-a862-4446a4271578'], ['-inl
     if (n.pos[0] >= 2530) n.pos[0] -= 890;
     for (const output of n.outputs) output.links = [];
     if (n.properties.aux_id) {
-      n.properties.ver = 'v0.0.10';
+      n.properties.ver = 'v0.0.11';
       n.type = flightTypes[n.type] ?? n.type;
       n.properties['Node name for S&R'] = n.type;
     }

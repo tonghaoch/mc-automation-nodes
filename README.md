@@ -46,12 +46,12 @@ This version supports local TS/TSX regressions in compatible Rush/Heft packages.
 
 ## Graduate one Flight
 
-Use `flight-graduation` or `flight-graduation-inline` targeting `v0.0.10`. Import the new template rather than repinning an old graph. **Verify rollout readiness before Run.** The run authorizes local edits and gives the search Agent a temporary checkout of the synchronized commit. Neither template changes rollout settings or the ECS manifest.
+Use `flight-graduation` or `flight-graduation-inline` targeting `v0.0.11`. Import the new template rather than repinning an old graph. **Verify rollout readiness before Run.** The run authorizes local edits and gives the search Agent a temporary checkout of the synchronized commit. Neither template changes rollout settings or the ECS manifest.
 
 1. In **Graduate Flight**, enter one FoR `ExpFeatureNumber` such as `63298`, or one exact, case-sensitive ECS key. Do not enter a URL, ECS bit index, experiment variant or list.
 2. Choose **ON** to keep the enabled behavior or **OFF** to keep the disabled behavior in source. The choice applies to the target read, not to an entire condition containing it. There is no default direction.
 3. Leave **Publish verified ADO draft** off for an uncommitted patch on `flight-preview/<run-id>`. Turning it on authorizes a commit, push to `user/<alias>/graduate-flight-<run-id>` and ADO draft targeting `main` after verification. The workflow never merges it.
-4. Select **Run**. The Agent uses local `git grep` and follows definitions and callers. A program checks its proposed substitutions before applying them. An unregistered ECS key requires unambiguous boolean source evidence and is flagged in the result. See [supported forms and limits](docs/workflow.md#flight-detection-and-execution).
+4. Select **Run**. The Agent uses local `git grep` and follows definitions and callers. For a pure Flight check, the workflow removes the function, its exports and its callers' checks together instead of leaving a constant-return helper. An unregistered ECS key requires unambiguous boolean source evidence and is flagged in the result. See [supported forms and limits](docs/workflow.md#flight-detection-and-execution).
 5. Review the patch and `flight-verification.json` after cleanup, independent review and final validation. Flight graduation no longer runs Flight-Killer or needs its Code Search PAT. Sync, checkout, package feeds and optional publication still require their normal access.
 
 ## Graduate KillSwitches

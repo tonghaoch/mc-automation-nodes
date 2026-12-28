@@ -1,6 +1,6 @@
 {
   "id": "2a5097fa-6141-4ac4-a862-4446a4271578",
-  "revision": 3,
+  "revision": 4,
   "version": 0.4,
   "last_node_id": 32,
   "last_link_id": 71,
@@ -101,7 +101,7 @@
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.10",
+        "ver": "v0.0.11",
         "Node name for S&R": "McSyncOdspWeb"
       },
       "inputs": [
@@ -182,7 +182,7 @@
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.10",
+        "ver": "v0.0.11",
         "Node name for S&R": "McPrepareOdspWebDependencies"
       },
       "inputs": [
@@ -225,7 +225,7 @@
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.10",
+        "ver": "v0.0.11",
         "Node name for S&R": "McFlightRequest"
       },
       "inputs": [
@@ -486,7 +486,7 @@
     {
       "id": 10,
       "type": "McExecuteFlight",
-      "title": "Verify and apply Flight edits",
+      "title": "Verify and prepare Flight edits",
       "pos": [
         1640,
         80
@@ -500,7 +500,7 @@
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.10",
+        "ver": "v0.0.11",
         "Node name for S&R": "McExecuteFlight"
       },
       "inputs": [
@@ -654,7 +654,7 @@
     {
       "id": 17,
       "type": "McCheckFlightGraduation",
-      "title": "Collect build, lint and test diagnostics",
+      "title": "Prepare cleanup and diagnostics",
       "pos": [
         2070,
         80
@@ -668,7 +668,7 @@
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.10",
+        "ver": "v0.0.11",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -826,7 +826,7 @@
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.10",
+        "ver": "v0.0.11",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -984,7 +984,7 @@
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.10",
+        "ver": "v0.0.11",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -1142,7 +1142,7 @@
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.10",
+        "ver": "v0.0.11",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -1300,7 +1300,7 @@
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.10",
+        "ver": "v0.0.11",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -1458,7 +1458,7 @@
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.10",
+        "ver": "v0.0.11",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -1616,7 +1616,7 @@
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.10",
+        "ver": "v0.0.11",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -1679,7 +1679,7 @@
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.10",
+        "ver": "v0.0.11",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -1742,7 +1742,7 @@
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.10",
+        "ver": "v0.0.11",
         "Node name for S&R": "McPublishFlightGraduation"
       },
       "inputs": [

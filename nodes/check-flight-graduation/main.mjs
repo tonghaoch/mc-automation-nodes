@@ -77,7 +77,7 @@ function recordReview(state, findings) {
   state.findings = findings;
   state.history.push({ round: state.round, patchHash: state.patchHash, edits: state.edits, checks: state.checks,
     failures: state.failures, findings, passThrough: Boolean(state.settled) });
-  state.settled = !findings.length && !state.failures.length;
+  state.settled = !state.pendingSelection && !findings.length && !state.failures.length;
   if (state.settled) {
     delete state.files;
     delete state.diff;
@@ -97,30 +97,33 @@ export function advance(repo, { context, step, response }, dir = process.env.TMP
   try {
     assertCurrent(repo, state);
     if (step === 'diagnose') {
-      validate(repo, state, exec);
-      state.initial = { patchHash: state.patchHash, checks: state.checks, failures: state.failures };
+      if (policy.family !== 'flight' || !state.pendingSelection) validate(repo, state, exec);
+      state.initial = { patchHash: state.patchHash, checks: state.checks, failures: state.failures,
+        ...state.pendingSelection && { pendingSelection: true } };
       state.findings = [];
       state.phase = 'apply';
     } else if (step === 'final') {
       requireThat(state.settled && state.history.length === rounds && !state.failures.length && !state.findings.length,
-        `Repair budget exhausted: ${state.failures.length} failed checks and ${state.findings.length} unresolved findings. Inspect the last context.`);
+        `Repair budget exhausted: ${state.failures.length} failed checks and ${state.findings.length} unresolved findings. ${state.pendingSelection ? state.failures[0]?.diagnostic : 'Inspect the last context.'}`);
       validate(repo, state, exec, true);
       state.phase = 'verified';
     } else {
       const reply = readJson(response, 2 * 1024 * 1024);
       requireThat(reply.id === state.id, 'Stale Agent response for a different patch or round.');
       if (step === 'apply') {
-        applyEdits(repo, state, reply.edits, dir);
-        state.edits = reply.edits.map(({ path, reason, delete: deleted, restore }) =>
+        const applied = applyEdits(repo, state, reply.edits, dir);
+        state.edits = (applied ? reply.edits : []).map(({ path, reason, delete: deleted, restore }) =>
           ({ path, reason, action: deleted ? 'delete' : restore ? 'restore' : Object.hasOwn(state.files, path) ? 'replace' : 'create' }));
-        if (reply.edits.length) validate(repo, state, exec);
+        if (applied) validate(repo, state, exec);
         state.phase = 'review';
       } else {
         requireThat(step === 'review', 'Invalid review step.');
         recordReview(state, reply.findings);
       }
     }
-    return handoff(state, dir, `${step}: ${state.failures.length} failed checks, ${state.findings.length} review findings. Next: ${state.phase}.`);
+    const summary = state.pendingSelection ? `Flight cleanup pending in ${state.failures.length} file(s). No patch written. Next: ${state.phase}.` :
+      `${step}: ${state.failures.length} failed checks, ${state.findings.length} review findings. Next: ${state.phase}.`;
+    return handoff(state, dir, summary);
   } catch (error) {
     throw new Error(`${error.message} Inspect ${state.branch}. No automatic cleanup or retry.`);
   }

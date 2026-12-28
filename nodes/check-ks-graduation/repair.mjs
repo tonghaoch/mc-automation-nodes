@@ -33,7 +33,8 @@ export function snapshot(repo, state, patch) {
     const folder = patch.projectOf(path).projectFolder;
     if (!state.scope.includes(folder)) continue;
     const relative = path.slice(folder.length + 1);
-    if (!/^(src|tests?|__tests__|mocks?|fixtures|styles|loc|locales|resources)\//i.test(relative) && !changed.has(path)) continue;
+    if (!/^(src|tests?|__tests__|mocks?|fixtures|styles|loc|locales|resources)\//i.test(relative) &&
+        !changed.has(path) && !(policy.family === 'flight' && references.has(path))) continue;
     if (!existsSync(join(repo.dir, path))) {
       requireThat(changed.has(path), `Missing source: ${path}`);
       continue;
@@ -96,7 +97,7 @@ export function rejectNewSuppressions(old, next, path) {
 
 export function applyEdits(repo, state, edits, dir) {
   requireThat(Array.isArray(edits) && edits.length <= 200, 'Expected at most 200 repair edits.');
-  if (!edits.length) return;
+  if (!edits.length) return false;
   requireThat(!state.settled, 'Review already settled. No further edits permitted.');
   const changed = new Map();
   const plan = planOf(state);
@@ -120,9 +121,18 @@ export function applyEdits(repo, state, edits, dir) {
     }
     if (edit.restore === true) {
       requireThat(!changed.has(path) && Object.hasOwn(state.restorable, path) && !existsSync(join(repo.dir, path)) &&
-        state.paths.includes(path) && before === undefined && after === undefined && edit.delete === undefined,
+        state.paths.includes(path) && edit.delete === undefined,
       'Only a previous repair deletion can be restored.');
-      changed.set(path, state.restorable[path]);
+      const saved = state.restorable[path];
+      if (before === undefined && after === undefined) changed.set(path, saved);
+      else {
+        requireThat(policy.family === 'flight' && plan.retirements.some(r => r.path === path) && saved === before &&
+          typeof after === 'string' && after.trim() && !after.includes('\0'), 'Expected the exact retired module and its cleaned replacement.');
+        rejectNewSuppressions(saved, after, path);
+        checkGuids(path, saved, after);
+        policy.checkSource(repo, plan, path, saved, after);
+        changed.set(path, after);
+      }
       continue;
     }
     requireThat(Object.hasOwn(state.files, path), 'Repair outside the source snapshot.');
@@ -139,25 +149,41 @@ export function applyEdits(repo, state, edits, dir) {
       changed.set(path, text.slice(0, index) + after + text.slice(index + before.length));
     }
   }
+  const pending = policy.family === 'flight' && state.pendingSelection;
+  if (pending) {
+    for (const path of state.paths) if (!changed.has(path)) changed.set(path, state.files[path]);
+  }
+  if (policy.family === 'flight' && plan.retirements?.length) {
+    const remaining = policy.wrapperFailures(repo, plan, changed);
+    if (remaining.length) {
+      state.failures = [...state.failures.filter(f => f.kind !== 'retirement'), ...remaining];
+      return false;
+    }
+  }
   policy.checkRepairPaths?.(repo, state, changed);
   let diff = '';
   for (const [path, next] of changed) {
     const old = state.files[path] ?? null;
+    let original = old;
     if (old === null) {
       delete state.restorable[path];
     } else {
-      requireThat(source(repo, path, contextLimit) === old, `Source changed before repair: ${path}`);
-      rejectNewSuppressions(old, next ?? '', path);
-      checkGuids(path, old, next ?? '', new Set(), policy.family === 'bug' ? plan.killSwitch.guid.toLowerCase() : undefined);
+      original = source(repo, path, contextLimit);
+      requireThat(original !== null && (pending ? policy.selectedSource(plan, path, original) : original) === old,
+        `Source changed before repair: ${path}`);
+      rejectNewSuppressions(original, next ?? '', path);
+      checkGuids(path, original, next ?? '', new Set(), policy.family === 'bug' ? plan.killSwitch.guid.toLowerCase() : undefined);
       policy.checkSource?.(repo, plan, path, old, next ?? '');
       if (next === null) state.restorable[path] = old;
     }
-    diff += filePatch(path, old, next);
+    diff += filePatch(path, original, next);
   }
   applyPatch(repo, dir, diff, () => assertCurrent(repo, state));
+  if (pending) delete state.pendingSelection;
   if (policy.family === 'bug' && changed.has(plan.killSwitch.path) && !Object.hasOwn(state.files, plan.killSwitch.path)) {
     repo.git('add', '-N', '--', plan.killSwitch.path);
   }
+  return true;
 }
 
 export function applyPatch(repo, dir, diff, verify) {
