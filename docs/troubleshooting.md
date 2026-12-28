@@ -39,7 +39,9 @@ Use the exact `stash_sha` or matching full hash, not a moving `stash@{0}`. On th
 
 ## Flight detection or execution fails
 
-Check the type, spelling and [supported call forms](workflow.md#flight-detection-and-execution). Use the FoR ExpFeature number, not a GridMgr definition ID. For ECS enter the client key exactly, including internal spaces. A registry entry or test alone is not an application match. Do not edit the manifest to make a scan pass.
+If you see **Detect Flight** or **Approve the exact Flight**, you are using the older graph. Import the `v0.0.8` template instead of changing node tags in place. It starts editing when you select **Run**.
+
+Use the FoR ExpFeature number, not a GridMgr definition ID. `No Flight found` now comes from Flight-Killer. It can mean that the tool does not handle the source's call form. A successful exit with no matching diff is not graduation. For ECS enter the exact client key, including internal spaces. A registry entry or test alone is not an application match. Do not edit the manifest. See [supported call forms](workflow.md#flight-detection-and-execution).
 
 For FoR, the Codespace must already have noninteractive Flight-Killer access to ADO Code Search. A successful Sync or KS run does not confirm this. Never put a token in the graph or a prompt. If the tool prompts, reports a protected or missing Flight, fails to format or leaves an incomplete patch, inspect the branch and index. Do not replay the command on the partial patch or substitute manual edits.
 

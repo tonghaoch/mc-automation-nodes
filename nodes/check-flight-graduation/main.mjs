@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { command, requireThat, runNode } from './workspace.mjs';
-import { assertCurrent, digest, handoff, inspect, readJson, rounds } from './patch.mjs';
+import { assertCurrent, digest, handoff, inspect, planOf, readJson, rounds } from './patch.mjs';
 import { applyEdits, snapshot } from './repair.mjs';
 import { runProjectTests } from './test-evidence.mjs';
 
@@ -11,7 +11,7 @@ function validate(repo, state, exec, final = false) {
   state.paths = patch.paths;
   state.checks = [];
   state.failures = [];
-  const { sha } = state.approved.workspace;
+  const { sha } = planOf(state).workspace;
   try {
     repo.git('diff', '--check', sha);
     state.checks.push({ label: 'git diff --check' });

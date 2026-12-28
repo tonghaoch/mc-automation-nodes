@@ -1,14 +1,18 @@
-import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
+import { stripVTControlCharacters } from 'node:util';
 import { command, requireThat, runNode } from './workspace.mjs';
-import { scan } from './scan.mjs';
+import { flightPlan, identify, pathLimit, registry } from './scan.mjs';
 import { contextLimit, digest, editable, handoff, inspect, inspectXKiller } from './patch.mjs';
 import { applyPatch, filePatch } from './repair.mjs';
 import { publisher } from './publish.mjs';
 
-export function confirmKiller(output, { flight: { id }, targets }) {
+export function killerReport(output, id) {
   const text = stripVTControlCharacters(output);
-  const problem = `Flight-Killer did not confirm FoR ${id}. Check its headless ADO Code Search access and output.`;
-  requireThat(!/Flight ID not found|No Flight found|only be graduated locally|Failed to run prettier|Error:|unauthorized|authentication failed|Your PAT|enter your alias/i.test(text), problem);
+  const failure = `Flight-Killer did not confirm FoR ${id}`;
+  const problem = `${failure}. Check its headless ADO Code Search access and output.`;
+  requireThat(!/Error:|unauthorized|authentication failed|Your PAT|enter your alias/i.test(text), problem);
+  requireThat(!/Flight ID not found|No Flight found/i.test(text), `${failure}: No Flight found. Check the ID, Code Search and supported call forms.`);
+  requireThat(!/only be graduated locally/i.test(text), `${failure}: protected Flight (local-only result).`);
+  requireThat(!/Failed to run prettier/i.test(text), `${failure}: Prettier failed.`);
   const summary = [...text.matchAll(/Graduated (\d+) Flight\(s\) successfully\./g)];
   requireThat(summary.length === 1, problem);
   const end = text.indexOf('Running prettier...', summary[0].index);
@@ -24,16 +28,21 @@ export function confirmKiller(output, { flight: { id }, targets }) {
       rows.at(-1).file += file;
     }
   }
+  requireThat(rows.length && rows.length === Number(summary[0][1]) && rows.every(row => row.number === id), problem);
+  return rows;
+}
+
+export function confirmKiller(rows, { flight: { id }, targets }) {
   // Flight-Killer prints one row per distinct function, with a representative file per ID.
   const names = new Set(targets.map(t => t.reportedName).filter(Boolean));
   if (!names.size) names.add('undefined');
-  requireThat(rows.length === Number(summary[0][1]) && rows.length === names.size &&
-    rows.every(row => row.number === id && names.delete(row.name) &&
-      targets.some(t => [t.path, `../${t.path}`, `./${t.path}`].includes(row.file))), problem);
+  requireThat(rows.length === names.size && rows.every(row => names.delete(row.name) &&
+    targets.some(t => [t.path, `../${t.path}`, `./${t.path}`].includes(row.file))),
+  `Flight-Killer did not confirm FoR ${id}: reported names or paths differ from the patch.`);
 }
 
 function enableEcs(repo, state, dir) {
-  const { workspace: { sha }, targets } = state.approved;
+  const { workspace: { sha }, targets } = state.plan;
   let diff = '';
   for (const [path, sites] of Map.groupBy(targets, t => t.path)) {
     const text = repo.git('show', `${sha}:${path}`);
@@ -49,38 +58,43 @@ function enableEcs(repo, state, dir) {
 }
 
 export async function executeGraduation(repo, inputs, dir = process.env.TMPDIR, exec = command, ado) {
-  const { candidates, approved_targets: approved, create_pr: createPr } = inputs;
-  requireThat(approved?.targets?.length && typeof createPr === 'boolean' && createPr === approved.createPr &&
-    isDeepStrictEqual(candidates, approved), 'Require approval of the exact Flight scan and Draft choice.');
-  const { workspace, flight, targets, scope } = approved;
-  requireThat(isDeepStrictEqual(scan(repo, workspace, flight.id, createPr), approved), 'Approved Flight differs from the current scan.');
-  requireThat(targets.every(t => editable(t.path)), 'Flight call outside editable application sources.');
+  const { workspace, flight: input, create_pr: createPr } = inputs;
+  requireThat(typeof createPr === 'boolean', 'Expected an explicit Draft switch.');
+  repo.verify(workspace);
+  const { sha } = workspace;
+  const flight = identify(input, JSON.parse(repo.git('show', `${sha}:${registry}`)));
+  const ecs = flight.kind === 'ECS' ? flightPlan(repo, workspace, flight, createPr) : null;
+  if (ecs) requireThat(ecs.targets.every(t => editable(t.path)), 'ECS call outside editable application sources.');
   const publish = createPr ? await publisher(repo, ado) : null;
   const branch = publish?.name ?? `flight-preview/${repo.runId}`;
-  const state = { approved, scope, branch, createPr, ownerId: publish?.id ?? null, commands: [], phase: 'diagnose', round: 1, history: [] };
-  const { sha } = workspace;
+  const commands = [];
   repo.verify(workspace);
   repo.git('switch', '-c', branch, sha);
   try {
     repo.clean(branch, sha);
-    let patch;
-    if (flight.kind === 'FoR') {
+    let plan = ecs;
+    if (!ecs) {
       const rush = (...args) => {
         const label = `rush ${args.join(' ')}`;
         console.log(label);
-        state.commands.push(label);
+        commands.push(label);
         return exec(repo.dir, 'rush', args, { label });
       };
       rush('build', '-t', '@msinternal/x-killer');
       repo.clean(branch, sha);
-      confirmKiller(rush('flight-killer', '--id', flight.id), approved);
-      patch = inspectXKiller(repo, state);
-    } else {
-      enableEcs(repo, state, dir);
-      patch = inspect(repo, state);
+      const rows = killerReport(rush('flight-killer', '--id', flight.id), flight.id);
+      const changed = repo.git('diff', '--name-only', '--no-renames', '-z', sha).split('\0').filter(Boolean);
+      requireThat(changed.length && changed.length <= pathLimit && changed.every(path => editable(path) && /\.tsx?$/.test(path)),
+        `Flight-Killer failed to produce a bounded TypeScript patch for FoR ${flight.id}.`);
+      plan = flightPlan(repo, workspace, flight, createPr, changed);
+      confirmKiller(rows, plan);
     }
+    const state = { plan, scope: plan.scope, branch, createPr, ownerId: publish?.id ?? null, commands, phase: 'diagnose', round: 1, history: [] };
+    if (ecs) enableEcs(repo, state, dir);
+    const patch = ecs ? inspect(repo, state) : inspectXKiller(repo, state);
     state.patchHash = digest(patch.text);
-    return handoff(state, dir, `${flight.kind} ${flight.id}: ${targets.length} enabled call(s). Cleanup and validation pending.`);
+    const summary = `${flight.kind} ${flight.id}: ${plan.targets.length} enabled call(s). Cleanup and validation pending.`;
+    return { ...handoff(state, dir, summary), plan };
   } catch (error) {
     throw new Error(`${error.message} Inspect ${branch}. No automatic cleanup or retry.`);
   }

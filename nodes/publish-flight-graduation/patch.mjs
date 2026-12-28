@@ -6,6 +6,7 @@ import { projectsAt, repository, requireThat } from './workspace.mjs';
 
 export const rounds = 3;
 export const contextLimit = 12 * 1024 * 1024;
+export const planOf = state => family === 'flight' ? state.plan : state.approved;
 export const digest = text => createHash('sha256').update(text).digest('hex');
 const flags = ['--binary', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames'];
 
@@ -35,7 +36,7 @@ export function checkGuids(path, before, after, approved = new Set()) {
 }
 
 function workspaceDiff(repo, state) {
-  const { workspace } = state.approved;
+  const { workspace } = planOf(state);
   requireThat(workspace.runId === repo.runId && workspace.codespace === repo.codespace &&
     workspace.repository === repository && workspace.branch === 'main' && /^[a-f0-9]{40}$/.test(workspace.sha),
   'Wrong run, Codespace or base for this graduation.');
@@ -52,7 +53,7 @@ function workspaceDiff(repo, state) {
 
 export function currentDiff(repo, state) {
   const text = workspaceDiff(repo, state);
-  requireThat(!repo.git('diff', '--cached', '--name-only', state.approved.workspace.sha), 'Unexpected staged changes.');
+  requireThat(!repo.git('diff', '--cached', '--name-only', planOf(state).workspace.sha), 'Unexpected staged changes.');
   return text;
 }
 
@@ -61,7 +62,7 @@ export function inspect(repo, state) {
 }
 
 export function inspectXKiller(repo, state) {
-  const { sha } = state.approved.workspace;
+  const { workspace: { sha }, targets } = planOf(state);
   const text = workspaceDiff(repo, state);
   const index = () => repo.git('diff', '--cached', ...flags, sha);
   const staged = index();
@@ -69,8 +70,8 @@ export function inspectXKiller(repo, state) {
   const patch = inspectDiff(repo, state, text);
   requireThat(patch.paths.every(path => /\.tsx?$/.test(path)), 'Unexpected non-TypeScript X-Killer change.');
   if (staged) {
-    const approvedProjects = new Set(state.scope ?? state.approved.targets.map(t => patch.projectOf(t.path).projectFolder));
-    requireThat([...patch.projects.values()].every(folder => approvedProjects.has(folder)), 'Out-of-scope staged X-Killer project.');
+    const allowedProjects = new Set(state.scope ?? targets.map(t => patch.projectOf(t.path).projectFolder));
+    requireThat([...patch.projects.values()].every(folder => allowedProjects.has(folder)), 'Out-of-scope staged X-Killer project.');
     // X-Killer runs git add . before Prettier. Only undo its exact, verified staging.
     requireThat(workspaceDiff(repo, state) === text && index() === text, 'X-Killer patch changed before unstaging.');
     repo.git('restore', '--staged', `--source=${sha}`, '--', ...patch.paths);
@@ -80,14 +81,17 @@ export function inspectXKiller(repo, state) {
 }
 
 function inspectDiff(repo, state, text) {
-  const { workspace: { sha }, targets } = state.approved;
+  const plan = planOf(state);
+  const { workspace: { sha }, targets } = plan;
   const paths = repo.git('diff', '--name-only', '--no-renames', '-z', sha).split('\0').filter(Boolean);
   requireThat(paths.length && !repo.git('diff', '--diff-filter=ACRTUXB', '--name-only', sha) &&
     !/^(?:old mode |new mode |GIT binary patch|deleted file mode 120000)/m.test(text),
   'Expected only tracked text edits or deletions.');
   const projectOf = projectsAt(repo, sha);
   const projects = new Map();
-  for (const path of paths) {
+  // Test unchanged FoR consumers too, but stage only the actual diff.
+  const affected = family === 'flight' && plan.flight.kind === 'FoR' ? new Set([...paths, ...plan.paths]) : paths;
+  for (const path of affected) {
     requireThat(editable(path), `Unexpected change: ${path}`);
     const project = projectOf(path);
     requireThat(!state.scope || state.scope.includes(project.projectFolder), `Out-of-scope project: ${path}`);
@@ -118,7 +122,7 @@ export function readJson(input, limit = contextLimit) {
 
 export function handoff(state, dir, summary) {
   const path = join(dir, `${family}-context.json`);
-  const id = digest(JSON.stringify([state.approved, state.branch, state.patchHash, state.round, state.phase, state.findings]));
+  const id = digest(JSON.stringify([planOf(state), state.branch, state.patchHash, state.round, state.phase, state.findings]));
   const text = JSON.stringify({ ...state, id });
   requireThat(Buffer.byteLength(text) <= contextLimit, 'Graduation context exceeds 12 MiB. Use a smaller target batch.');
   writeFileSync(path, text, { flag: 'wx' });

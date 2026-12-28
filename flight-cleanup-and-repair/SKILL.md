@@ -9,7 +9,8 @@ Flight-Killer, change rollout, approve, commit, push or publish. A program appli
 
 Use id verbatim. If settled is true, immediately return empty edits. Otherwise:
 
-1. Read approved.flight, approved.targets, approved.paths, diff, files, failures and findings.
+1. Read the execution plan (`plan`, or `approved` in v0.0.7) for the Flight, target
+   calls and paths. Read diff, files, failures and findings.
    The program already performed graduation. Keep the **enabled** behavior. Do not
    implement a missing FoR substitution, rerun graduation or change another control.
    Never modify EcsClientFlights.json, ECS infrastructure, generated files or configuration.

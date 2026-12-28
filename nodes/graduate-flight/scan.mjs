@@ -1,6 +1,7 @@
 import { parser, projectsAt, requireThat } from './workspace.mjs';
 
-const registry = 'odsp-common/ecs-flight/src/EcsClientFlights.json';
+export const registry = 'odsp-common/ecs-flight/src/EcsClientFlights.json';
+export const pathLimit = 256;
 const fixture = /(?:^|\/)(?:__(?:tests|mocks|fixtures)__|tests?|mocks?|fixtures)(?:\/|$)|\.(?:test|spec|d)\.tsx?$/i;
 
 export function identify(input, manifest) {
@@ -113,11 +114,13 @@ export function analyze(ts, path, text, flight) {
     const binding = imported(member ? expr.expression : expr);
     const methodName = member ? expr.name.text : binding?.name ?? expr.text;
     const [arg] = call.arguments;
-    if (!arg || !['isEnabled', 'isEcsFlightEnabled', 'isActivated', 'getEcsExperimentVariant'].includes(methodName)) return;
+    if (!arg || !['isEnabled', 'isFeatureEnabled', 'isEcsFlightEnabled', 'isActivated', 'getEcsExperimentVariant'].includes(methodName)) return;
     const value = ts.skipOuterExpressions(arg);
+    const odb = !ecs && methodName === 'isFeatureEnabled' && ts.isObjectLiteralExpression(value) &&
+      value.properties.find(p => ts.isPropertyAssignment(p) && p.name.text === 'ODB' && literal(p.initializer));
     const decl = ts.isIdentifier(value) || ts.isPropertyAccessExpression(value) ? declaration(value) : undefined;
     const init = decl && (ts.isVariableDeclaration(decl) || ts.isEnumMember(decl)) ? decl.initializer : undefined;
-    if (methodName !== method || !(literal(arg) || literal(init))) {
+    if (!odb && (methodName !== method || !(literal(arg) || literal(init)))) {
       if (methodName === method && !ts.isLiteralExpression(value) && arg.getText(file).includes(flight.id)) {
         throw new Error(`Unsupported ${method} argument in ${path}.`);
       }
@@ -125,7 +128,8 @@ export function analyze(ts, path, text, flight) {
         init && printer.printNode(ts.EmitHint.Expression, init, file)]);
       return;
     }
-    const source = member
+    const source = odb ? member && binding?.from === '@msinternal/utilities-features' &&
+      binding.name === 'FeatureOverrides' && value.properties.length === 1 : member
       ? binding?.from === '@microsoft/sp-core-library' && binding.name === '_SPFlight'
       : ecs && binding?.from === '@msinternal/ecs-flight';
     const line = file.getLineAndCharacterOfPosition(call.getStart(file)).line + 1;
@@ -139,7 +143,7 @@ export function analyze(ts, path, text, flight) {
           decl.parent.members.every(m => m.initializer);
       requireThat(local, `Unsupported Flight constant at ${path}:${line}.`);
       used.add(decl);
-    } else if (!ecs) {
+    } else if (!ecs && !odb) {
       requireThat(arg.getText(file) === flight.id, `Unsupported FoR literal at ${path}:${line}.`);
     }
     args.add(arg);
@@ -170,43 +174,93 @@ export function analyze(ts, path, text, flight) {
   return { targets, controls, results, unbound: [...constants].some(decl => !used.has(decl)) };
 }
 
+export function wrapperNames(targets) {
+  return new Set(targets.map(t => t.name ?? t.reportedName).filter(Boolean));
+}
+
+export function wrapperUses(ts, path, text, names) {
+  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  requireThat(!file.parseDiagnostics.length, `Cannot verify Flight references in ${path}.`);
+  const aliases = new Map();
+  let uses = 0;
+  for (const node of file.statements) {
+    const imports = ts.isImportDeclaration(node) && node.importClause?.namedBindings;
+    if (!imports || !ts.isNamedImports(imports)) continue;
+    for (const spec of imports.elements) {
+      const name = (spec.propertyName ?? spec.name).text;
+      if (names.has(name)) {
+        aliases.set(spec.name.text, name);
+        uses++;
+      }
+    }
+  }
+  function visit(node) {
+    if (ts.isCallExpression(node)) {
+      const expr = node.expression;
+      const name = ts.isIdentifier(expr) ? aliases.get(expr.text) ?? expr.text :
+        ts.isPropertyAccessExpression(expr) ? expr.name.text : null;
+      if (names.has(name)) uses++;
+    } else if (ts.isExportSpecifier(node) && names.has((node.propertyName ?? node.name).text)) {
+      uses++;
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  return uses;
+}
+
 function matches(repo, sha, terms, wholeWord) {
   const hits = repo.git('grep', '-IlzF', ...wholeWord ? ['-w'] : [], ...terms.flatMap(t => ['-e', t]),
-    sha, '--', '*.ts', '*.tsx').split('\0').filter(Boolean);
-  requireThat(hits.length <= 256, 'Too many source matches for one Flight. Review the scope manually.');
+    ...sha ? [sha] : [], '--', '*.ts', '*.tsx').split('\0').filter(Boolean);
+  requireThat(hits.length <= pathLimit, 'Too many source matches for one Flight. Review the scope manually.');
+  const prefix = sha ? `${sha}:` : '';
   return hits.map(spec => {
-    requireThat(spec.startsWith(`${sha}:`), 'Unexpected Git search result.');
-    return spec.slice(sha.length + 1);
+    requireThat(spec.startsWith(prefix), 'Unexpected Git search result.');
+    return spec.slice(prefix.length);
   }).filter(path => !path.startsWith('odsp-common/ecs-flight/'));
 }
 
-export function scan(repo, workspace, input, createPr) {
-  requireThat(typeof createPr === 'boolean', 'Expected an explicit Draft switch.');
-  repo.verify(workspace);
+export function flightPlan(repo, workspace, flight, createPr, changed) {
   const { sha } = workspace;
-  const flight = identify(input, JSON.parse(repo.git('show', `${sha}:${registry}`)));
   const ts = parser(repo.dir);
   const targets = [];
+  const sources = new Map();
   let bytes = 0;
-  for (const path of matches(repo, sha, [flight.id], flight.kind === 'FoR')) {
-    if (fixture.test(path)) continue;
+  function source(path) {
+    if (sources.has(path)) return sources.get(path);
     const text = repo.git('show', `${sha}:${path}`);
     bytes += Buffer.byteLength(text);
-    requireThat(bytes <= 32 * 1024 * 1024, 'Flight source scan exceeds 32 MiB.');
+    requireThat(bytes <= 32 * 1024 * 1024, 'Flight evidence exceeds 32 MiB of source.');
+    sources.set(path, text);
+    return text;
+  }
+  const ecs = flight.kind === 'ECS';
+  // FoR evidence comes from the completed command's diff. Check the working tree for missed calls.
+  const files = ecs ? matches(repo, sha, [flight.id], false) : new Set([...changed, ...matches(repo, null, [flight.id], true)]);
+  for (const path of files) {
+    if (fixture.test(path)) continue;
+    const text = source(path);
+    if (!text.includes(flight.id)) continue;
     const analysis = analyze(ts, path, text, flight);
     requireThat(!analysis.unbound, `Cannot resolve a ${flight.kind} constant in ${path}. Review indirect uses manually.`);
+    requireThat(ecs || changed.includes(path) || !analysis.targets.length, `Incomplete FoR removal: ${flight.id} remains in ${path}.`);
     targets.push(...analysis.targets);
     requireThat(targets.length <= 64, 'More than 64 Flight calls. Review the scope manually.');
   }
-  requireThat(targets.length, `No supported ${flight.kind} application call for ${flight.id} at ${sha}.`);
-  const names = [...new Set(targets.map(t => t.name ?? t.reportedName).filter(Boolean))];
+  requireThat(targets.length, ecs ? `No supported ECS application call for ${flight.id} at ${sha}.` :
+    `Flight-Killer reported success but the diff does not confirm removal of FoR ${flight.id} at ${sha}.`);
+  const names = wrapperNames(targets);
   const paths = new Set(targets.map(t => t.path));
-  if (names.length) for (const path of matches(repo, sha, names, true)) paths.add(path);
+  if (names.size) {
+    for (const path of matches(repo, sha, [...names], true)) {
+      if (paths.has(path)) continue;
+      if (ecs || wrapperUses(ts, path, source(path), names)) paths.add(path);
+    }
+  }
   const projectOf = projectsAt(repo, sha);
   const scope = [...new Set([...paths].map(path => projectOf(path).projectFolder))].sort();
   requireThat(scope.length <= 3, 'Flight references span more than three Rush projects. Review the scope manually.');
-  const candidates = { workspace, flight, createPr, targets, paths: [...paths].sort(), scope };
-  requireThat(Buffer.byteLength(JSON.stringify(candidates)) < 48_000, 'Flight evidence exceeds the approval limit.');
-  repo.verify(workspace);
-  return candidates;
+  const plan = { workspace, flight, createPr, targets, paths: [...paths].sort(), scope };
+  requireThat(Buffer.byteLength(JSON.stringify(plan)) < 48_000, 'Flight evidence exceeds the handoff limit.');
+  return plan;
 }

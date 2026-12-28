@@ -2,18 +2,23 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { requireThat, runNode } from './workspace.mjs';
-import { assertCurrent, digest, inspect, readJson, rounds } from './patch.mjs';
+import { assertCurrent, digest, inspect, planOf, readJson, rounds } from './patch.mjs';
 import { publisher } from './publish.mjs';
 import { family } from './policy.mjs';
 
 export async function finish(repo, inputs, dir = process.env.TMPDIR, ado) {
   const state = readJson(inputs.context);
-  const { approved, branch, createPr, patchHash, checks, history } = state;
+  const { branch, createPr, patchHash, checks, history } = state;
+  const plan = planOf(state);
   requireThat(state.phase === 'verified' && state.settled && history.length === rounds &&
     history.at(-1).patchHash === patchHash && !state.findings.length && !state.failures.length, 'Final verification is required.');
-  requireThat(isDeepStrictEqual(inputs.candidates, approved) && isDeepStrictEqual(inputs.approved_targets, approved) &&
-    typeof createPr === 'boolean' && createPr === inputs.create_pr, 'Approval or publication choice changed.');
-  const { workspace: { sha } } = approved;
+  requireThat(typeof createPr === 'boolean' && createPr === inputs.create_pr, 'The publication choice changed.');
+  if (family === 'flight') {
+    requireThat(plan?.targets?.length && isDeepStrictEqual(inputs.plan, plan), 'Flight execution plan changed.');
+  } else {
+    requireThat(isDeepStrictEqual(inputs.candidates, plan) && isDeepStrictEqual(inputs.approved_targets, plan), 'Approval changed.');
+  }
+  const { workspace: { sha } } = plan;
   try {
     const patch = inspect(repo, state);
     requireThat(digest(patch.text) === patchHash && isDeepStrictEqual(state.paths, patch.paths), 'Final patch changed.');
@@ -29,7 +34,7 @@ export async function finish(repo, inputs, dir = process.env.TMPDIR, ado) {
     writeFileSync(path, patch.text, { flag: 'wx' });
     writeFileSync(evidence, JSON.stringify(state, null, 2), { flag: 'wx' });
     assertCurrent(repo, state);
-    const draft = await publish?.publish(sha, patch, approved, packages);
+    const draft = await publish?.publish(sha, patch, plan, packages);
     if (draft) {
       repo.clean(branch, draft.head);
       repo.git('switch', 'main');

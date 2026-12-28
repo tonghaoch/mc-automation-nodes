@@ -1,15 +1,14 @@
 {
   "name": "McPublishFlightGraduation",
   "display_name": "Deliver verified Flight patch",
-  "description": "Recheck Flight approval and validation, then return the local patch or publish the authorized ADO draft.",
+  "description": "Check the Flight execution, verified patch and original Draft choice before delivery.",
   "category": "ODSP/Web",
   "python_module": "custom_nodes.mc_odsp_automation_nodes",
   "output_node": false,
   "inputs": {
     "codespace": { "name": "codespace", "type": "CODESPACE" },
     "context": { "name": "context", "type": "FILE" },
-    "candidates": { "name": "candidates", "type": "*" },
-    "approved_targets": { "name": "approved_targets", "type": "*" },
+    "plan": { "name": "plan", "type": "*" },
     "create_pr": { "name": "create_pr", "type": "BOOLEAN", "default": false }
   },
   "outputs": [

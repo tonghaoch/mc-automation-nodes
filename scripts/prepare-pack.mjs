@@ -11,9 +11,9 @@ const ks = ['check-ks-graduation', 'publish-ks-graduation'];
 const flight = ['check-flight-graduation', 'publish-flight-graduation'];
 for (const [source, destinations] of [
   ['sync-odsp-web/workspace.mjs', ['prepare-odsp-web-dependencies', 'detect-killswitches', 'graduate-killswitches',
-    'detect-flight', 'graduate-flight', ...ks, ...flight]],
+    'graduate-flight', ...ks, ...flight]],
   ['detect-killswitches/scan.mjs', ['graduate-killswitches']],
-  ['detect-flight/scan.mjs', ['graduate-flight', ...flight]],
+  ['graduate-flight/scan.mjs', flight],
   ['graduate-killswitches/policy.mjs', ks],
   ['graduate-flight/policy.mjs', flight],
   ['graduate-killswitches/patch.mjs', ['graduate-flight', ...ks, ...flight]],
@@ -36,7 +36,6 @@ if (!process.argv.includes('--check')) mkdirSync('ks-analysis', { recursive: tru
 generated('ks-analysis/SKILL.md', readFileSync('skills/ks-analysis/SKILL.md', 'utf8'));
 
 const flightTypes = {
-  McDetectKillSwitches: 'McDetectFlight',
   McExecuteKillSwitches: 'McExecuteFlight',
   McCheckKsGraduation: 'McCheckFlightGraduation',
   McPublishKsGraduation: 'McPublishFlightGraduation'
@@ -45,41 +44,41 @@ const flightTypes = {
 for (const [suffix, id] of [['', '2a5097fa-6141-4ac4-a862-4446a4271578'], ['-inline', '7c806509-2162-4b00-a3a6-8568257448d9']]) {
   const graph = JSON.parse(readFileSync(`example_workflows/killswitch-graduation${suffix}.json`));
   graph.id = id;
-  graph.revision = 1;
+  graph.revision = 2;
+  const preflight = new Set([3, 4, 5, 6, 8, 9]);
+  graph.nodes = graph.nodes.filter(n => !preflight.has(n.id));
+  graph.links = graph.links.filter(([, from, , to]) => !preflight.has(from) && !preflight.has(to));
   const node = id => graph.nodes.find(n => n.id === id);
-  for (const n of graph.nodes) {
+  const execute = node(10);
+  execute.title = 'Graduate Flight: FoR number or ECS name';
+  execute.inputs.splice(1, 2, { name: 'workspace', type: '*', link: 20 },
+    { name: 'flight', type: 'STRING', link: null, widget: { name: 'flight' } });
+  execute.widgets_values = ['', false];
+  execute.outputs.push({ name: 'plan', type: '*', links: [] });
+  node(31).inputs.splice(2, 2, { name: 'plan', type: '*', link: 63 });
+  graph.links.push([20, 14, 0, 10, 1, '*'], [63, 10, 2, 31, 2, '*']);
+  node(7).title = 'Publish verified ADO draft';
+  node(7).pos = [360, -120];
+  for (const [order, n] of graph.nodes.entries()) {
+    n.order = order;
+    if (n.pos[0] >= 2530) n.pos[0] -= 1760;
+    for (const output of n.outputs) output.links = [];
     if (n.properties.aux_id) {
-      n.properties.ver = 'v0.0.7';
+      n.properties.ver = 'v0.0.8';
       n.type = flightTypes[n.type] ?? n.type;
       n.properties['Node name for S&R'] = n.type;
     }
     if (n.type === 'FactoryAgent') n.widgets_values[0] = n.widgets_values[0].replaceAll('ks-', 'flight-');
   }
-  const detect = node(3);
-  detect.title = 'Flight: FoR number or ECS name';
-  detect.size = [340, 200];
-  detect.inputs[2] = { name: 'flight', type: 'STRING', link: null, widget: { name: 'flight' } };
-  detect.inputs.push({ name: 'create_pr', type: 'BOOLEAN', link: ++graph.last_link_id, widget: { name: 'create_pr' } });
-  detect.widgets_values = ['', false];
-  node(7).pos = [360, -120];
-  node(7).outputs[0].links.push(graph.last_link_id);
-  graph.links.push([graph.last_link_id, 7, 0, 3, 3, 'BOOLEAN']);
-  node(4).title = 'Flight analysis rules';
-  for (const [id, skill] of [[4, 'flight-analysis'], [15, 'flight-cleanup-and-repair'], [16, 'flight-review']]) {
-    node(id).widgets_values = [suffix ? readFileSync(`${skill}/SKILL.md`, 'utf8') : `${detect.properties.aux_id}/${skill}`];
+  for (const link of graph.links) {
+    const [id, from, output, to] = link;
+    node(from).outputs[output].links.push(id);
+    link[4] = node(to).inputs.findIndex(input => input.link === id);
+    assert.ok(link[4] >= 0, `Missing input for link ${id}`);
   }
-  const question = node(8);
-  question.inputs[2].link = ++graph.last_link_id;
-  question.inputs.splice(3, 0, { name: 'values.d', type: '*', link: null });
-  detect.outputs[2].links.push(graph.last_link_id);
-  graph.links.push([graph.last_link_id, 3, 2, 8, 2, 'STRING']);
-  question.widgets_values = ['{c}\nPublish ADO draft: {a}. Approve this exact Flight and scoped cleanup? ' +
-    'FoR runs Flight-Killer once. ECS replaces the approved calls with true. ' +
-    'Agents receive source snapshots and diagnostics for up to three repair/review rounds. ' +
-    'True commits and pushes the verified patch for a draft. False leaves local edits. ' +
-    'Verify rollout readiness separately. Cancel if uncertain; notes cannot change the target.\n\nAdvisory report:\n{b}'];
-  node(9).title = 'Approve the exact Flight';
-  node(10).title = 'Graduate approved Flight';
+  for (const [id, skill] of [[15, 'flight-cleanup-and-repair'], [16, 'flight-review']]) {
+    node(id).widgets_values = [suffix ? readFileSync(`${skill}/SKILL.md`, 'utf8') : `${execute.properties.aux_id}/${skill}`];
+  }
   const text = JSON.stringify(graph, null, 2) + '\n';
   assert.ok(Buffer.byteLength(text) <= 65536, 'Flight workflow exceeds 64 KiB');
   generated(`example_workflows/flight-graduation${suffix}.json`, text);

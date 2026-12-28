@@ -1,14 +1,15 @@
 # Graduate ODSP-Web Flights and KillSwitches
 
-Choose a workflow for the existing `/workspaces/odsp-web` checkout. Each inline template embeds its three Agent skills. Programs apply changes. Agents receive files and propose edits or report findings.
+Choose a workflow for the existing `/workspaces/odsp-web` checkout. Each inline template embeds its Agent skills. Programs apply changes. Agents receive files and propose edits or report findings.
 
 | Goal | Pack skills | Inline skills |
 | --- | --- | --- |
 | [Keep one Flight enabled](#graduate-one-flight) | [Flight](example_workflows/flight-graduation.json) | [Flight inline](example_workflows/flight-graduation-inline.json) |
 | [Remove KillSwitches by alias](#graduate-killswitches) | [KillSwitch](example_workflows/killswitch-graduation.json) | [KillSwitch inline](example_workflows/killswitch-graduation-inline.json) |
 
-**Moving to another computer?** [Resume your saved workflow](docs/handoff.md). For a scan only, cancel at **Approval**. Turning off Draft still allows local edits after approval.
+**Flight starts editing without an approval prompt.** Only KillSwitch graduation supports a scan-only run. Turning off Draft prevents publication, not local edits.
 
+- [Resume a saved workflow on another computer](docs/handoff.md).
 - [See how the graph handles evidence and approval](docs/workflow.md).
 - [Troubleshoot a failed run or an unconfirmed draft](docs/troubleshooting.md).
 - [Test the pack and upgrade a release](docs/maintenance.md).
@@ -21,7 +22,7 @@ Choose a workflow for the existing `/workspaces/odsp-web` checkout. Each inline 
 
 ## Sync options
 
-Both switches on **Sync existing main** default to off. They apply before scanning, even if you later cancel at Approval.
+Both switches on **Sync existing main** default to off. They apply before graduation or KillSwitch scanning.
 
 | Option | When enabled |
 | --- | --- |
@@ -32,13 +33,12 @@ On a dirty branch other than `main`, enable **both** or Sync stops without stash
 
 ## Graduate one Flight
 
-Use `flight-graduation` or `flight-graduation-inline`. **Approve only if the enabled behavior should become permanent.** A code reference or ECS registry entry does not establish rollout readiness. Neither workflow changes live settings or retires a portal entry.
+Use `flight-graduation` or `flight-graduation-inline` from `v0.0.8`. Import the new template rather than repinning a saved `v0.0.7` graph. **Verify rollout readiness before Run.** Starting the workflow authorizes local edits to keep the enabled behavior and sends scoped sources, diffs and diagnostics to the cleanup and review Agents. Neither template changes rollout settings.
 
-1. Enter one value in **Flight: FoR number or ECS name**. Use the positive decimal FoR `ExpFeatureNumber`, such as `60539`, or the exact ECS client key, such as `Example Feature`. Names are case-sensitive. Do not enter a URL, an ECS bit index or a list. A numeric key that could mean either system stops the scan.
-2. Leave **Publish ADO draft after approval** off for a local patch. Start the run. Sync and Prepare run before detection, even if you cancel later.
-3. At **Approve the exact Flight**, check the type, ID, SHA, calls, possible callers, project scope and Draft choice. Approval allows the program to modify the checkout and send project sources, diagnostics and diffs to the Agents. Cancel if the scope or rollout is uncertain. Notes cannot change the target.
-4. For FoR, the program runs `rush flight-killer --id <number>` once. Flight-Killer needs its own noninteractive ADO Code Search access. A successful Sync does not prove that access. For ECS, the program replaces the confirmed calls with `true` and leaves `EcsClientFlights.json` alone. See [supported forms and limits](docs/workflow.md#flight-detection-and-execution).
-5. Check the patch and `flight-verification.json` after cleanup, independent review and final validation. With Draft off, edits stay uncommitted on `flight-preview/<run-id>`. With Draft on, the verified patch goes to `user/<alias>/graduate-flight-<run-id>` and an ADO draft targeting `main`. The workflow never merges it.
+1. In **Graduate Flight**, enter one FoR `ExpFeatureNumber` such as `60539`, or one exact, case-sensitive ECS client key such as `Example Feature`. Do not enter a URL, ECS bit index or list.
+2. Leave **Publish verified ADO draft** off for an uncommitted patch on `flight-preview/<run-id>`. Turning it on authorizes a commit, push to `user/<alias>/graduate-flight-<run-id>` and ADO draft targeting `main` after verification. The workflow never merges it.
+3. Select **Run**. After Sync and Prepare, FoR goes straight to Flight-Killer for search and graduation. It needs noninteractive ADO Code Search access. For ECS the program replaces exact matching calls with `true`, without changing `EcsClientFlights.json`. See [execution and limits](docs/workflow.md#flight-detection-and-execution).
+4. Review the patch and `flight-verification.json` after cleanup, independent review and final validation.
 
 ## Graduate KillSwitches
 

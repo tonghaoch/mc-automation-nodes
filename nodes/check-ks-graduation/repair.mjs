@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isUtf8 } from 'node:buffer';
-import { assertCurrent, checkGuids, contextLimit, editable } from './patch.mjs';
+import { assertCurrent, checkGuids, contextLimit, editable, planOf } from './patch.mjs';
 import * as policy from './policy.mjs';
 import { projectsAt, requireThat } from './workspace.mjs';
 
@@ -19,9 +19,10 @@ export function snapshot(repo, state, patch) {
   state.files = {};
   state.diff = patch.text;
   state.omitted = 0;
-  const entries = repo.git('ls-tree', '-rz', state.approved.workspace.sha, '--', ...state.scope);
+  const plan = planOf(state);
+  const entries = repo.git('ls-tree', '-rz', plan.workspace.sha, '--', ...state.scope);
   const changed = new Set(patch.paths);
-  const references = new Set(state.approved.paths);
+  const references = new Set(plan.paths);
   const directories = new Set(patch.paths.map(path => dirname(path)));
   const diagnostics = state.failures.map(f => f.diagnostic).join('\n');
   const groups = [[], [], [], []];
@@ -95,7 +96,8 @@ export function applyEdits(repo, state, edits, dir) {
   if (!edits.length) return;
   requireThat(!state.settled, 'Review already settled. No further edits permitted.');
   const changed = new Map();
-  const projectOf = projectsAt(repo, state.approved.workspace.sha);
+  const plan = planOf(state);
+  const projectOf = projectsAt(repo, plan.workspace.sha);
   state.restorable ??= {};
   for (const edit of edits) {
     requireThat(edit && typeof edit === 'object', 'Invalid repair edit.');
@@ -124,6 +126,7 @@ export function applyEdits(repo, state, edits, dir) {
       changed.set(path, text.slice(0, index) + after + text.slice(index + before.length));
     }
   }
+  policy.checkRepairPaths?.(repo, state, changed);
   let diff = '';
   for (const [path, next] of changed) {
     const old = state.files[path] ?? null;
@@ -133,7 +136,7 @@ export function applyEdits(repo, state, edits, dir) {
       requireThat(source(repo, path, contextLimit) === old, `Source changed before repair: ${path}`);
       rejectNewSuppressions(old, next ?? '', path);
       checkGuids(path, old, next ?? '');
-      policy.checkSource?.(repo, state.approved, path, old, next ?? '');
+      policy.checkSource?.(repo, plan, path, old, next ?? '');
       if (next === null) state.restorable[path] = old;
     }
     diff += filePatch(path, old, next);

@@ -2,6 +2,8 @@
 
 Start with the saved workflow in Factory. A clone gives you the pack source and the example graph, not your saved edits, sign-ins, or run history. You do not need to clone this repository to use the workflow.
 
+For [Flight graduation](../README.md#graduate-one-flight), import the new `v0.0.8` template and check the Flight input and Draft switch before selecting **Run**. There is no scan-only step. The alias and approval instructions below apply only to KillSwitch graduation.
+
 ## Reconnect to the same workspace
 
 1. Sign in to the same Factory instance with the account that owns the workflow. Open **Workflows** and find the saved graph. Check **Job History** for an active run or a pending approval before starting another.

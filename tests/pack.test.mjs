@@ -10,10 +10,10 @@ import { executeGraduation } from '../nodes/graduate-killswitches/main.mjs';
 import { advance } from '../nodes/check-ks-graduation/main.mjs';
 import { snapshot } from '../nodes/check-ks-graduation/repair.mjs';
 import { finish } from '../nodes/publish-ks-graduation/main.mjs';
-import { detect as detectFlight } from '../nodes/detect-flight/main.mjs';
-import { analyze, identify, scan } from '../nodes/detect-flight/scan.mjs';
-import { confirmKiller, executeGraduation as executeFlight } from '../nodes/graduate-flight/main.mjs';
-import { checkSource } from '../nodes/graduate-flight/policy.mjs';
+import { analyze, identify } from '../nodes/graduate-flight/scan.mjs';
+import { confirmKiller, executeGraduation as executeFlight, killerReport } from '../nodes/graduate-flight/main.mjs';
+import { checkSource, checkTargets } from '../nodes/graduate-flight/policy.mjs';
+import { applyEdits as applyFlightEdits } from '../nodes/check-flight-graduation/repair.mjs';
 import { advance as advanceFlight } from '../nodes/check-flight-graduation/main.mjs';
 import { finish as finishFlight } from '../nodes/publish-flight-graduation/main.mjs';
 
@@ -187,7 +187,7 @@ const ks = { executeGraduation, advance, finish };
 
 async function verified(repo, inputs, base, execute, ado, agent = () => ({}), flow = ks) {
   const dir = () => mkdtempSync(join(base, 'step-'));
-  let { context } = await flow.executeGraduation(repo, inputs, dir(), execute, ado);
+  let { context, plan } = await flow.executeGraduation(repo, inputs, dir(), execute, ado);
   ({ context } = flow.advance(repo, { context, step: 'diagnose' }, dir(), execute));
   for (let round = 1; round <= 3; round++) {
     for (const step of ['apply', 'review']) {
@@ -197,12 +197,12 @@ async function verified(repo, inputs, base, execute, ado, agent = () => ({}), fl
     }
   }
   ({ context } = flow.advance(repo, { context, step: 'final' }, dir(), execute));
-  return context;
+  return { context, plan };
 }
 
 async function graduate(repo, inputs, base, execute, ado, agent, flow = ks) {
-  const context = await verified(repo, inputs, base, execute, ado, agent, flow);
-  return flow.finish(repo, { ...inputs, context }, mkdtempSync(join(base, 'deliver-')), ado);
+  const result = await verified(repo, inputs, base, execute, ado, agent, flow);
+  return flow.finish(repo, { ...inputs, ...result }, mkdtempSync(join(base, 'deliver-')), ado);
 }
 
 test('cleanup runs even on green and addresses lint and review feedback without repeating X-Killer', async t => {
@@ -350,7 +350,7 @@ test('three unresolved review rounds retain the branch and cannot publish', asyn
 test('no Draft after a changed approval, publication choice, identity or post-validation patch', async t => {
   const { repo, inputs, base, execute, calls, ado, write } = fixture(t);
   const scope = { ...inputs, create_pr: true };
-  const context = await verified(repo, scope, base, execute, ado);
+  const { context } = await verified(repo, scope, base, execute, ado);
   await assert.rejects(finish(repo, { ...scope, context, approved_targets: {} }, base, ado), /Approval/);
   await assert.rejects(finish(repo, { ...scope, context, create_pr: false }, base, ado), /publication choice/);
   const other = { ...ado, request: async () => Response.json({
@@ -588,10 +588,8 @@ function flightFixture(t, flight, create_pr = false, files = {}) {
     'editor/src/Flights.test.ts': `test("fixture only", () => expect(active('NotInCode')).toBe(false));\n`,
     ...files
   });
-  const { workspace } = f.inputs.candidates;
-  const { candidates, evidence } = detectFlight(f.repo, { workspace, flight, create_pr }, mkdtempSync(join(f.base, 'scan-')));
-  assert.deepEqual(read(evidence), candidates);
-  f.inputs = { candidates, approved_targets: structuredClone(candidates), create_pr };
+  f.inputs = { workspace: f.inputs.candidates.workspace, flight, create_pr };
+  f.calls.length = 0;
   return f;
 }
 
@@ -676,9 +674,10 @@ test('Flight refuses rather than partially graduating a key also passed indirect
 });
 
 test('Flight rejects incomplete or failed FoR output even if the command exits zero', () => {
-  const scan = { flight: { id: '60539' }, targets: [{ path: flightFile, reportedName: 'showToolbar' }] };
-  confirmKiller(killerResult.replace(flightFile, `../${flightFile}`), scan);
-  confirmKiller(killerResult.replace(`showToolbar | ${flightFile}`, `show | ${flightFile} |\n| | Toolbar |`), scan);
+  const plan = { flight: { id: '60539' }, targets: [{ path: flightFile, reportedName: 'showToolbar' }] };
+  const confirm = output => confirmKiller(killerReport(output, plan.flight.id), plan);
+  confirm(killerResult.replace(flightFile, `../${flightFile}`));
+  confirm(killerResult.replace(`showToolbar | ${flightFile}`, `show | ${flightFile} |\n| | Toolbar |`));
   for (const output of [
     'Flight ID not found: 60539', 'No Flight found.', killerResult.replace('60539', '605390'),
     killerResult.replace(flightFile, 'other/Unknown.ts'), killerResult.replace('Running prettier...', ''),
@@ -686,24 +685,22 @@ test('Flight rejects incomplete or failed FoR output even if the command exits z
     killerResult.replace('Graduated 1', 'Graduated 2'),
     `${killerResult}\nError: save failed`, `${killerResult}\nFailed to run prettier.`,
     `Flight can only be graduated locally: 60539\n${killerResult}`
-  ]) assert.throws(() => confirmKiller(output, scan), /did not confirm FoR 60539/);
+  ]) assert.throws(() => confirm(output), /did not confirm FoR 60539/);
 });
 
-test('Flight ECS replaces only approved calls before cleanup, rechecks repairs and leaves the manifest and Draft alone', async t => {
+test('Flight ECS replaces only matching calls, rechecks repairs and leaves the manifest and Draft alone', async t => {
   const { repo, inputs, base, execute, calls } = flightFixture(t, 'Demo Feature', false, {
     'editor/src/__mocks__/Gate.ts': flightSource.replaceAll('Demo Feature', 'NotInCode'),
     'editor/src/__fixtures__/Gate.ts': flightSource.replaceAll('Demo Feature', 'NotInCode')
   });
-  const { candidates } = inputs;
-  assert.equal(candidates.targets.length, 2);
-  assert.throws(() => scan(repo, candidates.workspace, 'NotInCode', false), /No supported ECS application call/);
-  await assert.rejects(executeFlight(repo, { ...inputs, create_pr: true }, base, execute), /Draft choice/);
-  const altered = structuredClone(candidates);
-  altered.targets.pop();
-  await assert.rejects(executeFlight(repo, { ...inputs, approved_targets: altered, candidates: altered }, base, execute), /differs/);
+  await assert.rejects(executeFlight(repo, { ...inputs, flight: 'NotInCode' }, base, execute), /No supported ECS application call/);
+  await assert.rejects(executeFlight(repo, { ...inputs, create_pr: 'true' }, base, execute), /Draft/);
+  await assert.rejects(executeFlight(repo, { ...inputs, workspace: { ...inputs.workspace, sha: 'a'.repeat(40) } }, base, execute), /SHA/);
   assert.equal(repo.branch(), 'main');
   const result = await graduate(repo, inputs, base, execute, null, (state, step, round) => {
     if (step !== 'apply' || round !== 1) return {};
+    assert.deepEqual(state.plan.flight, { kind: 'ECS', id: 'Demo Feature' });
+    assert.equal(state.plan.targets.length, 2);
     const text = state.files[flightFile];
     assert.equal(text, flightSource.replace(ecsCall, 'true').replace('active("Demo Feature")', 'true'));
     return { edits: [{ path: flightFile, before: 'true && _SPFlight.', after: '_SPFlight.', reason: 'Keep sibling gate' }] };
@@ -715,6 +712,114 @@ test('Flight ECS replaces only approved calls before cleanup, rechecks repairs a
   assert.equal(read(result.evidence).history[0].edits.length, 1);
   assert.equal(calls.filter(c => c[1] === 'test').length, 3);
   assert.ok(!calls.some(c => ['push', 'POST', 'commit'].includes(c[0]) || c.includes('flight-killer') || c.includes('ks-killer')));
+});
+
+const odbSource = `import { FeatureOverrides } from '@msinternal/utilities-features';
+export function isWikiEnabled() { return FeatureOverrides.isFeatureEnabled({ ODB: 63298 }); }
+`;
+
+test('Flight 63298 reaches Flight-Killer without a source scan and surfaces a zero-exit missing result', async t => {
+  const { repo, inputs, base, calls } = flightFixture(t, '63298', false, { [flightFile]: odbSource });
+  const commands = [];
+  await assert.rejects(executeFlight(repo, inputs, base, (cwd, exe, args) => {
+    commands.push([exe, ...args]);
+    if (args[0] === 'flight-killer') {
+      assert.equal(repo.branch(), 'flight-preview/run-1');
+      assert.ok(!calls.some(([cmd, spec]) => cmd === 'grep' || (cmd === 'show' && spec.endsWith('.ts'))));
+      return 'Flight ID not found: 63298\nNo Flight found for all IDs.';
+    }
+    return '';
+  }), /Flight-Killer.*63298.*No Flight found/i);
+  assert.deepEqual(commands, [['rush', 'build', '-t', '@msinternal/x-killer'], ['rush', 'flight-killer', '--id', '63298']]);
+  assert.equal(repo.git('diff', 'HEAD'), '');
+  assert.ok(!calls.some(([cmd]) => ['grep', 'push', 'POST', 'commit', 'restore'].includes(cmd)));
+});
+
+test('Flight 63298 accepts a matching ODB removal only from Flight-Killer and binds delivery to that run', async t => {
+  const { repo, inputs, base, write, calls, execute, ado } = flightFixture(t, '63298', false, { [flightFile]: odbSource });
+  const result = await verified(repo, inputs, base, (cwd, exe, args) => {
+    if (args[0] !== 'flight-killer') return execute(cwd, exe, args);
+    assert.deepEqual(args, ['flight-killer', '--id', '63298']);
+    assert.ok(!calls.some(([cmd]) => cmd === 'grep'));
+    write(flightFile, odbSource.replace('FeatureOverrides.isFeatureEnabled({ ODB: 63298 })', 'true'));
+    repo.git('add', flightFile);
+    return killerResult.replace('60539', '63298').replace('showToolbar', 'isWikiEnabled');
+  }, ado, undefined, flightFlow);
+  const { plan } = result;
+  assert.equal(plan.flight.id, '63298');
+  assert.equal(plan.targets[0].path, flightFile);
+  await assert.rejects(finishFlight(repo, { ...result, create_pr: true }, base, ado), /publication choice/i);
+  const changed = structuredClone(plan);
+  changed.flight.id = '12345';
+  await assert.rejects(finishFlight(repo, { ...result, plan: changed, create_pr: false }, base, ado), /changed/i);
+  const delivery = await finishFlight(repo, { ...result, create_pr: false }, base, ado);
+  assert.equal(delivery.pr_url, '');
+  assert.deepEqual(read(delivery.evidence).plan, plan);
+  assert.ok(!calls.some(([cmd]) => ['GET', 'POST', 'push', 'commit'].includes(cmd)));
+});
+
+test('Flight rejects a report that missed an unchanged ODB call in another file', async t => {
+  const { repo, inputs, base, execute, calls, write } = flightFixture(t, '60539', false, {
+    'editor/src/OtherGate.ts': odbSource.replace('63298', '60539')
+  });
+  await assert.rejects(executeFlight(repo, inputs, base, (cwd, exe, args) => {
+    if (args[0] !== 'flight-killer') return execute(cwd, exe, args);
+    write(flightFile, flightSource.replace(forCall, 'true'));
+    repo.git('add', flightFile);
+    return killerResult;
+  }), /60539 remains in editor\/src\/OtherGate\.ts/);
+  assert.equal(repo.git('diff', '--cached', '--name-only').trim(), flightFile);
+  assert.ok(!calls.some(([cmd]) => ['restore', 'push', 'POST'].includes(cmd)));
+});
+
+const consumer = 'other/src/Consumer.ts';
+const consumerSource = `import { showToolbar } from '@example/editor';\nexport const visible = showToolbar();\n`;
+
+test('Flight includes untouched wrapper consumers in repair and validation, not mere text matches', async t => {
+  const { repo, inputs, base, execute, write } = flightFixture(t, '60539', false, {
+    [consumer]: consumerSource,
+    'other/package.json': JSON.stringify({ name: '@example/other', scripts: { '_phase:test': 'unit' } }),
+    'other/src/Comment.ts': '// showToolbar\n'
+  });
+  const initial = await executeFlight(repo, inputs, base, (cwd, exe, args) => {
+    if (args[0] !== 'flight-killer') return execute(cwd, exe, args);
+    write(flightFile, flightSource.replace(forCall, 'true'));
+    return killerResult;
+  });
+  assert.deepEqual(initial.plan.paths, [flightFile, consumer]);
+  const { context } = advanceFlight(repo, { step: 'diagnose', context: initial.context }, mkdtempSync(join(base, 'check-')), execute);
+  const state = read(context);
+  assert.equal(state.files[consumer], consumerSource);
+  assert.ok(state.checks.some(c => c.name === '@example/other' && c.totals?.length));
+  assert.deepEqual(state.paths, [flightFile]);
+});
+
+test('Flight rejects unrelated staging even in a real consumer with the wrapper call unchanged', async t => {
+  const { repo, inputs, base, execute, write, calls } = flightFixture(t, '60539', false, { [consumer]: consumerSource });
+  await assert.rejects(executeFlight(repo, inputs, base, (cwd, exe, args) => {
+    if (args[0] !== 'flight-killer') return execute(cwd, exe, args);
+    write(flightFile, flightSource.replace(forCall, 'true'));
+    write(consumer, consumerSource + 'export const unrelated = true;\n');
+    repo.git('add', flightFile, consumer);
+    return killerResult;
+  }), /unchanged Flight reference|outside Flight references/i);
+  assert.ok(!calls.some(([cmd]) => cmd === 'restore'));
+});
+
+test('Flight limits the combined patch across repair rounds and at delivery', () => {
+  const paths = Array.from({ length: 57 }, (_, i) => `editor/src/file${i}.ts`);
+  const edits = Array.from({ length: 200 }, (_, i) => ({
+    path: `editor/src/more${i}.ts`, before: 'old', after: 'new', reason: 'Update affected consumer'
+  }));
+  const repo = { dir: process.cwd(), git(cmd, name) {
+    assert.equal(cmd, 'show');
+    assert.equal(name, 'base:rush.json');
+    return '{"projects":[{"projectFolder":"editor","packageName":"@example/editor"}]}';
+  } };
+  const plan = { workspace: { sha: 'base' }, scope: ['editor'], flight: { kind: 'FoR', id: '60539' }, targets: [{ path: paths[0] }] };
+  const state = { plan, paths, scope: plan.scope, files: Object.fromEntries(edits.map(e => [e.path, 'old'])) };
+  assert.throws(() => applyFlightEdits(repo, state, edits), /256 changed paths/);
+  assert.throws(() => checkTargets(repo, state, paths.concat(edits.map(e => e.path))), /256 changed paths/);
 });
 
 test('Flight FoR executes once without package or PR flags and publishes only the validated draft', async t => {
@@ -766,7 +871,7 @@ test('Flight blocks an Agent edit to a sibling control before it changes the che
 });
 
 for (const template of ['killswitch-graduation', 'killswitch-graduation-inline', 'flight-graduation', 'flight-graduation-inline']) {
-  test(`${template} prepares before scanning and gates the exact scan and publication flag`, () => {
+  test(`${template} connects preparation, execution and delivery with the right authorization`, () => {
     checkTemplate(template);
   });
 }
@@ -778,17 +883,18 @@ function checkTemplate(template) {
   const node = id => graph.nodes.find(n => n.id === id);
   const sourceOf = (id, input) => {
     const index = node(id).inputs.findIndex(i => i.name === input);
+    assert.notEqual(index, -1, `Missing input ${id}.${input}`);
     const [link, from, slot, to, dest] = graph.links.find(l => l[0] === node(id).inputs[index].link);
     assert.deepEqual([to, dest], [id, index]);
     assert.ok(node(from).outputs[slot].links.includes(link));
     return [node(from).type, node(from).outputs[slot].name];
   };
-  assert.deepEqual(sourceOf(3, 'workspace'), ['McPrepareOdspWebDependencies', 'workspace']);
+  assert.deepEqual(sourceOf(flight ? 10 : 3, 'workspace'), ['McPrepareOdspWebDependencies', 'workspace']);
   assert.deepEqual(sourceOf(14, 'workspace'), ['McSyncOdspWeb', 'workspace']);
   assert.ok(Buffer.byteLength(text) <= 65536);
   for (const n of graph.nodes.filter(n => n.properties.aux_id)) {
     assert.equal(n.properties.aux_id, 'tonghaoch/mc-automation-nodes');
-    assert.equal(n.properties.ver, flight ? 'v0.0.7' : 'v0.0.6');
+    assert.equal(n.properties.ver, flight ? 'v0.0.8' : 'v0.0.6');
     assert.deepEqual(sourceOf(n.id, 'codespace'), ['FactoryLoadCodespace', 'CODESPACE']);
   }
   const syncDefinition = JSON.parse(readFileSync('nodes/sync-odsp-web/node.json'));
@@ -800,26 +906,26 @@ function checkTemplate(template) {
   assert.deepEqual(node(2).widgets_values, ['main', false, false]);
   assert.deepEqual(node(2).outputs.map(o => o.name), syncDefinition.outputs.map(o => o.name));
   if (flight) {
-    assert.equal(node(3).type, 'McDetectFlight');
-    assert.equal(node(3).inputs.find(i => i.name === 'flight').type, 'STRING');
-    assert.equal(node(3).widgets_values[0], '');
-    assert.deepEqual(sourceOf(3, 'create_pr'), sourceOf(10, 'create_pr'));
-    assert.deepEqual(sourceOf(8, 'values.c'), ['McDetectFlight', 'summary']);
     assert.equal(node(10).type, 'McExecuteFlight');
+    assert.equal(node(10).inputs.find(i => i.name === 'flight').type, 'STRING');
+    assert.equal(node(10).widgets_values[0], '');
+    assert.deepEqual(sourceOf(31, 'plan'), ['McExecuteFlight', 'plan']);
     assert.equal(node(31).type, 'McPublishFlightGraduation');
     assert.equal(node(17).type, 'McCheckFlightGraduation');
-    assert.doesNotMatch(text, /Mc(?:DetectKillSwitches|ExecuteKillSwitches|CheckKsGraduation|PublishKsGraduation)|ks-context\.json/);
+    assert.doesNotMatch(text, /McDetect|FactoryApproval|approved_targets|flight-analysis|ks-context\.json|after approval/i);
+    assert.deepEqual(graph.nodes.filter(n => n.type === 'FactoryAgent').map(n => n.id), [18, 20, 22, 24, 26, 28]);
   }
   const inline = template.endsWith('-inline');
   const prefix = flight ? 'flight' : 'ks';
-  for (const [id, skill] of [[4, `${prefix}-analysis`], [15, `${prefix}-cleanup-and-repair`], [16, `${prefix}-review`]]) {
+  const skills = [[15, `${prefix}-cleanup-and-repair`], [16, `${prefix}-review`]];
+  if (!flight) skills.push([4, 'ks-analysis']);
+  for (const [id, skill] of skills) {
     const text = readFileSync(`${skill}/SKILL.md`, 'utf8');
     assert.ok(text.startsWith(`---\nname: ${skill}\ndescription: `));
     assert.equal(node(id).type, inline ? 'FactoryLoadSkillText' : 'FactoryLoadSkill');
     assert.equal(node(id).widgets_values[0], inline ? text : `tonghaoch/mc-automation-nodes/${skill}`);
   }
   const upstream = (id, name) => graph.links.find(l => l[0] === node(id).inputs.find(i => i.name === name).link)[1];
-  assert.equal(upstream(5, 'skills'), 4);
   assert.equal(upstream(17, 'context'), 10);
   assert.equal(node(17).widgets_values[0], 'diagnose');
   for (const id of [18, 20, 22, 24, 26, 28]) {
@@ -835,13 +941,16 @@ function checkTemplate(template) {
   assert.equal(node(30).widgets_values[0], 'final');
   assert.equal(upstream(30, 'context'), 29);
   assert.equal(upstream(31, 'context'), 30);
-  for (const input of ['approved_targets', 'candidates', 'create_pr']) {
-    assert.equal(upstream(31, input), upstream(10, input));
-  }
-  assert.deepEqual(sourceOf(10, 'approved_targets'), ['FactoryApproval', 'item']);
-  assert.deepEqual(sourceOf(9, 'item'), sourceOf(10, 'candidates'));
-  assert.deepEqual(sourceOf(10, 'create_pr'), sourceOf(8, 'values.a'));
+  assert.equal(upstream(31, 'create_pr'), 7);
+  assert.equal(upstream(10, 'create_pr'), 7);
   assert.equal(node(7).widgets_values[0], false);
-  assert.equal(node(5).inputs.find(i => i.name === 'code').link, null);
-  for (const id of [2, 14, 3, 5, 10]) assert.deepEqual(sourceOf(id, 'codespace'), ['FactoryLoadCodespace', 'CODESPACE']);
+  if (!flight) {
+    assert.equal(upstream(5, 'skills'), 4);
+    for (const input of ['approved_targets', 'candidates']) assert.equal(upstream(31, input), upstream(10, input));
+    assert.deepEqual(sourceOf(10, 'approved_targets'), ['FactoryApproval', 'item']);
+    assert.deepEqual(sourceOf(9, 'item'), sourceOf(10, 'candidates'));
+    assert.deepEqual(sourceOf(10, 'create_pr'), sourceOf(8, 'values.a'));
+    assert.equal(node(5).inputs.find(i => i.name === 'code').link, null);
+    assert.deepEqual(sourceOf(5, 'codespace'), ['FactoryLoadCodespace', 'CODESPACE']);
+  }
 }
