@@ -32,6 +32,10 @@ The default branch is `master`. Documentation on `master` can be newer than the 
 | Flight transformation and control checks | [Execution](../nodes/graduate-flight/main.mjs) and [Flight policy](../nodes/graduate-flight/policy.mjs) |
 | Flight Agent instructions | [Cleanup](../flight-cleanup-and-repair/SKILL.md) and [review](../flight-review/SKILL.md) |
 | Flight templates | [Build script](../scripts/prepare-pack.mjs) derives both from the corresponding KillSwitch graphs with separate workflow IDs and Flight-specific wiring. |
+| Bug nodes and graphs | [Definitions and graph wiring](../scripts/bug-workflows.mjs). Edit this source rather than generated Bug `node.json` files. |
+| Bug intake and scope | [ADO reader](../nodes/load-ado-bug/ado.mjs), [intake](../nodes/load-ado-bug/main.mjs), [source evidence](../nodes/assess-ado-bug/main.mjs) and [routing](../nodes/route-ado-bug/main.mjs) |
+| Bug test and repair rules | [BEFORE](../nodes/reproduce-ado-bug/main.mjs), [named test](../nodes/check-ado-bug/regression.mjs), [JUnit evidence](../nodes/check-ado-bug/read-regression.py) and [Bug policy](../nodes/check-ado-bug/policy.mjs) |
+| Bug skills | [Investigation](../bug-investigation/SKILL.md), [regression](../bug-regression/SKILL.md), [fix](../bug-fix/SKILL.md) and [independent review](../bug-review/SKILL.md) |
 
 Each program ships as its own folder. Keep `node.json` consistent with `main.mjs`. The [build script](../scripts/prepare-pack.mjs) copies shared modules to consuming nodes. It keeps `ks-analysis` at the root for Codespace Workers that reject encoded directory names while preserving the old skill path for saved graphs. Include the generated copies with the source change.
 
@@ -50,11 +54,11 @@ git status --short
 node -e "for(const name of require('node:fs').readdirSync('example_workflows')) { const g=require('./example_workflows/'+name); console.log(name,g.nodes.length,g.links.length); for(const n of g.nodes) if(n.properties.aux_id || n.type.startsWith('FactoryLoadSkill')) console.log(n.type,n.properties.aux_id,n.properties.ver) }"
 ```
 
-The KillSwitch templates pin `v0.0.6` with 32 nodes and 66 links. The Flight templates target `v0.0.8` with 26 nodes and 54 links. Factory resolves the new templates only after the tag is published. Both Sync switches and the Draft switch default to `false`. Node 7 feeds execution and delivery. Only KillSwitch also connects it to an approval question. Keep each Agent's repository input disconnected.
+The KillSwitch templates pin `v0.0.6` with 32 nodes and 66 links. Flight uses `v0.0.8` with 26 nodes and 54 links. Both use node 7 for the Draft choice. The Bug templates target `v0.0.9` with 38 nodes and 78 links. Only their investigation Agent has a repository input. Only the exception branches wait for a person. Factory resolves a new template after publication of its tag. Both Sync switches and the Draft switch default to `false`.
 
 Keep [flight-analysis](../flight-analysis/SKILL.md) available for saved `v0.0.7` graphs. Load Skill resolves the latest pack even if a graph pins older program nodes. Neither new Flight template uses this skill.
 
-The [tests](../tests/pack.test.mjs) use temporary Git repositories and simulate Rush and Azure DevOps. They cover stale or modified approvals, failed checks, incomplete removals, and uncertain publication. They do not prove worker startup, live authentication, a real X-Killer change, or PR creation.
+The [graduation tests](../tests/pack.test.mjs) and [Bug tests](../tests/bug.test.mjs) use temporary Git repositories and simulate Rush and Azure DevOps. They cover stale or modified approvals, failed checks, incomplete removals, named test evidence, rollback controls and uncertain publication. They do not prove worker startup, live authentication, a real X-Killer change, real Bug reproduction or PR creation.
 
 ## Upgrade a release
 

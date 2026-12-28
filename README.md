@@ -1,9 +1,10 @@
-# Graduate ODSP-Web Flights and KillSwitches
+# ODSP-Web Bug fixes and graduation workflows
 
 Choose a workflow for the existing `/workspaces/odsp-web` checkout. Each inline template embeds its Agent skills. Programs apply changes. Agents receive files and propose edits or report findings.
 
 | Goal | Pack skills | Inline skills |
 | --- | --- | --- |
+| [Investigate and fix an ADO Bug](#investigate-and-fix-an-ado-bug) | [ADO Bug](example_workflows/ado-bug-investigation-and-fix.json) | [ADO Bug inline](example_workflows/ado-bug-investigation-and-fix-inline.json) |
 | [Keep one Flight enabled](#graduate-one-flight) | [Flight](example_workflows/flight-graduation.json) | [Flight inline](example_workflows/flight-graduation-inline.json) |
 | [Remove KillSwitches by alias](#graduate-killswitches) | [KillSwitch](example_workflows/killswitch-graduation.json) | [KillSwitch inline](example_workflows/killswitch-graduation-inline.json) |
 
@@ -22,7 +23,7 @@ Choose a workflow for the existing `/workspaces/odsp-web` checkout. Each inline 
 
 ## Sync options
 
-Both switches on **Sync existing main** default to off. They apply before graduation or KillSwitch scanning.
+Both switches on **Sync existing main** default to off. They apply before Bug investigation, graduation or KillSwitch scanning.
 
 | Option | When enabled |
 | --- | --- |
@@ -30,6 +31,18 @@ Both switches on **Sync existing main** default to off. They apply before gradua
 | `stash_changes` | Save staged, unstaged and untracked changes in a local Git stash and clear them from the checkout. Ignored files are excluded. |
 
 On a dirty branch other than `main`, enable **both** or Sync stops without stashing. Sync never deletes the original branch, resets local commits or automatically restores a stash. The `stash_sha` output identifies the backup, or is empty if none was needed. See [restore a backup](docs/troubleshooting.md#restore-a-backup).
+
+## Investigate and fix an ADO Bug
+
+Choose `ado-bug-investigation-and-fix` or `ado-bug-investigation-and-fix-inline` from `v0.0.9`. Use an authorized Codespace and a Bug whose text and screenshots you can share with Factory and its Agents. The investigation uses a temporary checkout of the synchronized commit. Fixes and tests run in the existing ODSP-Web checkout.
+
+1. Paste one `https://dev.azure.com/onedrive/<project>/_workitems/edit/<id>` or `https://onedrive.visualstudio.com/<project>/_workitems/edit/<id>` link into **ADO Bug URL**. No package, alias or reproduction script is required.
+2. Leave **Publish verified ADO draft** off for a local patch. Turning it on authorizes a commit, push and ADO draft targeting `main` only after verification. Neither option updates the Bug, posts comments, merges or changes rollout settings.
+3. Select **Run**. The workflow reads the Bug and investigates its cause. For an in-scope case it runs a selected or new Jest regression on the original product. It can change product code only after the named assertion fails as predicted. See [what counts as reproduction](docs/workflow.md#ado-bug-investigation-and-fix).
+4. If the run pauses, read the reason and next step. **Approve only acknowledges the report** and ends this run without a fix. Correct the missing evidence and start a new run. There is no override for a missing reproduction.
+5. On success, review **RCA and BEFORE / AFTER**, **Review patch** and **Review and verification evidence**. With Draft off, preserve the uncommitted changes on `bug-preview/<run-id>`. With Draft on, check the returned URL and `user/<alias>/fix-ado-<run-id>`.
+
+This version supports local TS/TSX regressions in compatible Rush/Heft packages. It does not run a live browser or sign in to a tenant to reproduce a UI issue.
 
 ## Graduate one Flight
 

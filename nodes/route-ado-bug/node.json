@@ -1,0 +1,59 @@
+{
+  "name": "McBugRoute",
+  "display_name": "Route Bug result",
+  "description": "Only one branch proceeds. Acknowledging an exception cannot authorize a fix.",
+  "category": "ODSP/Web",
+  "python_module": "custom_nodes.mc_odsp_automation_nodes",
+  "output_node": false,
+  "inputs": {
+    "codespace": {
+      "name": "codespace",
+      "type": "CODESPACE"
+    },
+    "context": {
+      "name": "context",
+      "type": "FILE"
+    },
+    "route": {
+      "name": "route",
+      "type": "COMBO",
+      "options": [
+        "continue",
+        "pause"
+      ],
+      "default": "continue"
+    }
+  },
+  "outputs": [
+    {
+      "index": 0,
+      "name": "context",
+      "type": "FILE",
+      "is_list": false
+    },
+    {
+      "index": 1,
+      "name": "report",
+      "type": "*",
+      "is_list": false
+    },
+    {
+      "index": 2,
+      "name": "summary",
+      "type": "STRING",
+      "is_list": false
+    }
+  ],
+  "hidden": {
+    "factory": {
+      "kind": "program",
+      "effects": "reads",
+      "minutes": 5,
+      "maySkip": true,
+      "command": [
+        "node",
+        "main.mjs"
+      ]
+    }
+  }
+}

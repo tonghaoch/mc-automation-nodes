@@ -6,7 +6,7 @@ Open **Job History**. Find the first failed node, not a skipped preview. Record 
 
 - If the pack is missing, check the signed-in account's access and **Settings > Node Packs**. Repository visibility and installation in a particular account are separate checks.
 - If a node shows `UNKNOWN`, refresh the page after adding the pack. Reopen the saved graph. Check the release tag and the node's `properties.aux_id` and `properties.ver` before editing any placeholder.
-- If the skill is missing, check its full repository path. Changing the program references alone does not change **Load Skill**. If the Worker rejects `params.job.skills[0].name`, use `killswitch-graduation-inline` or `flight-graduation-inline`.
+- If the skill is missing, check its full repository path. Changing the program references alone does not change **Load Skill**. If the Worker rejects `params.job.skills[0].name`, use the corresponding `-inline` template.
 
 ## The Codespace loads but the first job fails
 
@@ -36,6 +36,14 @@ git stash list --format='%H %s'
 ```
 
 Use the exact `stash_sha` or matching full hash, not a moving `stash@{0}`. On the original branch with a clean checkout, run `git stash apply --index <sha>` to restore the staged state as well as working files. Inspect the result before doing anything else. If there are conflicts, resolve them manually. Applying does not drop the backup.
+
+## ADO Bug pauses or fails
+
+- **Load ADO Bug** needs an accessible Bug in the `onedrive` organization and the Codespace's ADO sign-in. Never paste a token. A 403 or 404 is a read failure, not evidence that a service owns the defect.
+- **Investigate ODSP-Web ownership** needs a separate checkout of the synchronized SHA. If checkout fails, check the Codespace's repository access, disk space and job log. No other Agent needs a repository checkout.
+- **Acknowledge only** displays the investigation or reproduction blocker. Approve ends the run without repair. For a browser-only defect or an unsupported local test, follow the [verification limits](workflow.md#ado-bug-investigation-and-fix) and obtain the missing evidence before another run.
+- For a missing or inconclusive result, check that the package runs Heft/Jest in `lib-commonjs` and writes a fresh `jest-output/JUnit.xml`. The named case, file and original assertion mismatch matter. Do not edit the test to force a failure or pass.
+- On revision drift, a failed repair or an uncertain publication, preserve the branch and inspect its exact diff and evidence before another run. Check `bug-preview/<run-id>` or `user/<alias>/fix-ado-<run-id>`. Confirm any ADO draft by source commit before retrying.
 
 ## Flight detection or execution fails
 

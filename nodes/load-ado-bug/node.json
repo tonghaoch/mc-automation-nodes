@@ -1,0 +1,74 @@
+{
+  "name": "McLoadAdoBug",
+  "display_name": "Load ADO Bug",
+  "description": "Read one onedrive ADO Bug using your Codespace identity. Share the scoped text and supported images with the investigation Agent.",
+  "category": "ODSP/Web",
+  "python_module": "custom_nodes.mc_odsp_automation_nodes",
+  "output_node": false,
+  "inputs": {
+    "codespace": {
+      "name": "codespace",
+      "type": "CODESPACE"
+    },
+    "workspace": {
+      "name": "workspace",
+      "type": "*"
+    },
+    "bug_url": {
+      "name": "bug_url",
+      "type": "STRING",
+      "default": "",
+      "tooltip": "https://dev.azure.com/onedrive/<project>/_workitems/edit/<id>"
+    },
+    "create_pr": {
+      "name": "create_pr",
+      "type": "BOOLEAN",
+      "default": false
+    }
+  },
+  "outputs": [
+    {
+      "index": 0,
+      "name": "record",
+      "type": "*",
+      "is_list": false
+    },
+    {
+      "index": 1,
+      "name": "code",
+      "type": "REPOSITORY",
+      "is_list": false
+    },
+    {
+      "index": 2,
+      "name": "files",
+      "type": "FILE",
+      "is_list": false
+    },
+    {
+      "index": 3,
+      "name": "summary",
+      "type": "STRING",
+      "is_list": false
+    }
+  ],
+  "hidden": {
+    "factory": {
+      "kind": "program",
+      "effects": "reads",
+      "minutes": 10,
+      "signIns": [
+        "azure-cli"
+      ],
+      "command": [
+        "flock",
+        "-n",
+        "-E",
+        "75",
+        "/workspaces/odsp-web/.git",
+        "node",
+        "main.mjs"
+      ]
+    }
+  }
+}

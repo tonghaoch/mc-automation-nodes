@@ -1,0 +1,55 @@
+{
+  "name": "McAssessBug",
+  "display_name": "Check investigation",
+  "description": "Check the Bug revision and source evidence. Prepare only an in-scope ODSP-Web investigation.",
+  "category": "ODSP/Web",
+  "python_module": "custom_nodes.mc_odsp_automation_nodes",
+  "output_node": false,
+  "inputs": {
+    "codespace": {
+      "name": "codespace",
+      "type": "CODESPACE"
+    },
+    "record": {
+      "name": "record",
+      "type": "*"
+    },
+    "response": {
+      "name": "response",
+      "type": "FILE"
+    }
+  },
+  "outputs": [
+    {
+      "index": 0,
+      "name": "context",
+      "type": "FILE",
+      "is_list": false
+    },
+    {
+      "index": 1,
+      "name": "summary",
+      "type": "STRING",
+      "is_list": false
+    }
+  ],
+  "hidden": {
+    "factory": {
+      "kind": "program",
+      "effects": "writes",
+      "minutes": 180,
+      "signIns": [
+        "azure-cli"
+      ],
+      "command": [
+        "flock",
+        "-n",
+        "-E",
+        "75",
+        "/workspaces/odsp-web/.git",
+        "node",
+        "main.mjs"
+      ]
+    }
+  }
+}

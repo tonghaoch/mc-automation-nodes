@@ -3,6 +3,7 @@ import { command, requireThat, runNode } from './workspace.mjs';
 import { assertCurrent, digest, handoff, inspect, planOf, readJson, rounds } from './patch.mjs';
 import { applyEdits, snapshot } from './repair.mjs';
 import { runProjectTests } from './test-evidence.mjs';
+import * as policy from './policy.mjs';
 
 function validate(repo, state, exec, final = false) {
   const patch = inspect(repo, state);
@@ -11,6 +12,10 @@ function validate(repo, state, exec, final = false) {
   state.paths = patch.paths;
   state.checks = [];
   state.failures = [];
+  if (policy.family === 'bug') {
+    delete state.after;
+    policy.checkProtection(repo, state);
+  }
   const { sha } = planOf(state).workspace;
   try {
     repo.git('diff', '--check', sha);
@@ -43,6 +48,10 @@ function validate(repo, state, exec, final = false) {
     if (!check(name, run => { run(repo.dir, 'rush', ['build', '-t', name]); })) continue;
     if (pkg.scripts.lint) check(name, run => { run(project, 'rushx', ['lint']); });
     check(name, run => runProjectTests(repo.dir, project, name, run));
+  }
+  if (policy.family === 'bug' && !state.failures.length) {
+    assertCurrent(repo, state);
+    policy.afterRegression(repo, state, exec);
   }
   assertCurrent(repo, state);
   if (final) {
@@ -83,7 +92,7 @@ function recordReview(state, findings) {
 export function advance(repo, { context, step, response }, dir = process.env.TMPDIR, exec = command) {
   const state = readJson(context);
   requireThat(step === state.phase && Number.isInteger(state.round) && state.round >= 1 && state.round <= rounds,
-    'Wrong graduation phase or round.');
+    'Wrong workflow phase or round.');
   try {
     assertCurrent(repo, state);
     if (step === 'diagnose') {
@@ -102,11 +111,11 @@ export function advance(repo, { context, step, response }, dir = process.env.TMP
       if (step === 'apply') {
         applyEdits(repo, state, reply.edits, dir);
         state.edits = reply.edits.map(({ path, reason, delete: deleted, restore }) =>
-          ({ path, reason, action: deleted ? 'delete' : restore ? 'restore' : 'replace' }));
+          ({ path, reason, action: deleted ? 'delete' : restore ? 'restore' : Object.hasOwn(state.files, path) ? 'replace' : 'create' }));
         if (reply.edits.length) validate(repo, state, exec);
         state.phase = 'review';
       } else {
-        requireThat(step === 'review', 'Invalid graduation step.');
+        requireThat(step === 'review', 'Invalid review step.');
         recordReview(state, reply.findings);
       }
     }

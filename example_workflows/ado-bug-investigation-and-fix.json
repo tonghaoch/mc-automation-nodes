@@ -1,0 +1,3093 @@
+{
+ "id": "e719c4c4-9353-4981-8aab-52fe1c9835ae",
+ "revision": 1,
+ "version": 0.4,
+ "last_node_id": 38,
+ "last_link_id": 78,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "FactoryLoadCodespace",
+   "title": "Load ODSP-Web Codespace",
+   "pos": [
+    0,
+    0
+   ],
+   "size": [
+    350,
+    210
+   ],
+   "order": 0,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "factory-core",
+    "Node name for S&R": "FactoryLoadCodespace"
+   },
+   "inputs": [
+    {
+     "name": "repository",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "repository"
+     }
+    },
+    {
+     "name": "configuration",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "configuration"
+     }
+    },
+    {
+     "name": "machine",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "machine"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "CODESPACE",
+     "type": "CODESPACE",
+     "links": [
+      1,
+      2,
+      5,
+      9,
+      12,
+      13,
+      19,
+      22,
+      25,
+      26,
+      32,
+      35,
+      38,
+      41,
+      44,
+      47,
+      50,
+      53,
+      56,
+      59,
+      62,
+      65,
+      68,
+      70
+     ]
+    }
+   ],
+   "widgets_values": [
+    "odsp-microsoft/odsp-web-codespaces",
+    "",
+    ""
+   ]
+  },
+  {
+   "id": 2,
+   "type": "McSyncOdspWeb",
+   "title": "Sync existing main",
+   "pos": [
+    420,
+    50
+   ],
+   "size": [
+    320,
+    245
+   ],
+   "order": 1,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "ver": "v0.0.9",
+    "Node name for S&R": "McSyncOdspWeb"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 1
+    },
+    {
+     "name": "branch",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "branch"
+     }
+    },
+    {
+     "name": "allow_switch_to_main",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "allow_switch_to_main"
+     }
+    },
+    {
+     "name": "stash_changes",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "stash_changes"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "workspace",
+     "type": "*",
+     "links": [
+      3
+     ]
+    },
+    {
+     "name": "sha",
+     "type": "STRING",
+     "links": []
+    },
+    {
+     "name": "branch",
+     "type": "STRING",
+     "links": []
+    },
+    {
+     "name": "stash_sha",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "widgets_values": [
+    "main",
+    false,
+    false
+   ]
+  },
+  {
+   "id": 3,
+   "type": "PrimitiveBoolean",
+   "title": "Publish verified ADO draft",
+   "pos": [
+    420,
+    -200
+   ],
+   "size": [
+    320,
+    100
+   ],
+   "order": 2,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "comfy-core",
+    "Node name for S&R": "PrimitiveBoolean"
+   },
+   "inputs": [
+    {
+     "name": "value",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "value"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "BOOLEAN",
+     "type": "BOOLEAN",
+     "links": [
+      4,
+      74
+     ]
+    }
+   ],
+   "widgets_values": [
+    false
+   ]
+  },
+  {
+   "type": "McLoadAdoBug",
+   "flags": {},
+   "mode": 0,
+   "size": [
+    350,
+    230
+   ],
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "Node name for S&R": "McLoadAdoBug",
+    "ver": "v0.0.9"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 2
+    },
+    {
+     "name": "workspace",
+     "type": "*",
+     "link": 3
+    },
+    {
+     "name": "bug_url",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "bug_url"
+     }
+    },
+    {
+     "name": "create_pr",
+     "type": "BOOLEAN",
+     "link": 4,
+     "widget": {
+      "name": "create_pr"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "record",
+     "type": "*",
+     "links": [
+      10,
+      73
+     ]
+    },
+    {
+     "name": "code",
+     "type": "REPOSITORY",
+     "links": [
+      8
+     ]
+    },
+    {
+     "name": "files",
+     "type": "FILE",
+     "links": [
+      7
+     ]
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "id": 4,
+   "order": 3,
+   "title": "ADO Bug URL",
+   "pos": [
+    840,
+    80
+   ],
+   "widgets_values": [
+    "",
+    false
+   ]
+  },
+  {
+   "id": 5,
+   "type": "FactoryLoadSkill",
+   "title": "bug-investigation",
+   "pos": [
+    1260,
+    -420
+   ],
+   "size": [
+    400,
+    130
+   ],
+   "order": 4,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "factory-core",
+    "Node name for S&R": "FactoryLoadSkill"
+   },
+   "inputs": [
+    {
+     "name": "skill",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "skill"
+     }
+    },
+    {
+     "name": "skills",
+     "type": "SKILLS",
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "SKILLS",
+     "type": "SKILLS",
+     "links": [
+      6
+     ]
+    }
+   ],
+   "widgets_values": [
+    "tonghaoch/mc-automation-nodes/bug-investigation"
+   ]
+  },
+  {
+   "id": 6,
+   "type": "FactoryAgent",
+   "title": "Investigate ODSP-Web ownership",
+   "pos": [
+    1260,
+    0
+   ],
+   "size": [
+    370,
+    360
+   ],
+   "order": 5,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "factory-core",
+    "Node name for S&R": "FactoryAgent"
+   },
+   "inputs": [
+    {
+     "name": "prompt",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "prompt"
+     }
+    },
+    {
+     "name": "code",
+     "type": "REPOSITORY,PULL_REQUEST",
+     "link": 8
+    },
+    {
+     "name": "files",
+     "type": "FILE",
+     "link": 7
+    },
+    {
+     "name": "skills",
+     "type": "SKILLS",
+     "link": 6
+    },
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 5
+    },
+    {
+     "name": "wait_for_reply",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "wait_for_reply"
+     }
+    },
+    {
+     "name": "model",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "model"
+     }
+    },
+    {
+     "name": "reasoning_effort",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "reasoning_effort"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "answer",
+     "type": "STRING",
+     "links": []
+    },
+    {
+     "name": "new_files",
+     "type": "FILE",
+     "links": [
+      11
+     ]
+    }
+   ],
+   "widgets_values": [
+    "Use bug-investigation on the supplied files. Return exactly one application/json file in new_files, not a skip. Never publish.",
+    false,
+    "gpt-6.3-astra",
+    "medium"
+   ]
+  },
+  {
+   "type": "McAssessBug",
+   "flags": {},
+   "mode": 0,
+   "size": [
+    350,
+    230
+   ],
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "Node name for S&R": "McAssessBug",
+    "ver": "v0.0.9"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 9
+    },
+    {
+     "name": "record",
+     "type": "*",
+     "link": 10
+    },
+    {
+     "name": "response",
+     "type": "FILE",
+     "link": 11
+    }
+   ],
+   "outputs": [
+    {
+     "name": "context",
+     "type": "FILE",
+     "links": [
+      14,
+      15
+     ]
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "id": 7,
+   "order": 6,
+   "title": "Check source evidence and scope",
+   "pos": [
+    1690,
+    80
+   ],
+   "widgets_values": []
+  },
+  {
+   "type": "McBugRoute",
+   "flags": {},
+   "mode": 0,
+   "size": [
+    350,
+    230
+   ],
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "Node name for S&R": "McBugRoute",
+    "ver": "v0.0.9"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 12
+    },
+    {
+     "name": "context",
+     "type": "FILE",
+     "link": 14
+    },
+    {
+     "name": "route",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "route"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "context",
+     "type": "FILE",
+     "links": [
+      21,
+      23
+     ]
+    },
+    {
+     "name": "report",
+     "type": "*",
+     "links": []
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "id": 8,
+   "order": 7,
+   "title": "Continue: investigation",
+   "pos": [
+    2110,
+    80
+   ],
+   "widgets_values": [
+    "continue"
+   ]
+  },
+  {
+   "type": "McBugRoute",
+   "flags": {},
+   "mode": 0,
+   "size": [
+    350,
+    230
+   ],
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "Node name for S&R": "McBugRoute",
+    "ver": "v0.0.9"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 13
+    },
+    {
+     "name": "context",
+     "type": "FILE",
+     "link": 15
+    },
+    {
+     "name": "route",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "route"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "context",
+     "type": "FILE",
+     "links": []
+    },
+    {
+     "name": "report",
+     "type": "*",
+     "links": [
+      16
+     ]
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "links": [
+      17
+     ]
+    }
+   ],
+   "id": 9,
+   "order": 8,
+   "title": "Pause: investigation",
+   "pos": [
+    2110,
+    620
+   ],
+   "widgets_values": [
+    "pause"
+   ]
+  },
+  {
+   "id": 10,
+   "type": "FactoryApproval",
+   "title": "Acknowledge only. No fix will run.",
+   "pos": [
+    2535,
+    620
+   ],
+   "size": [
+    330,
+    210
+   ],
+   "order": 9,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "factory-core",
+    "Node name for S&R": "FactoryApproval"
+   },
+   "inputs": [
+    {
+     "name": "item",
+     "type": "*",
+     "link": 16
+    },
+    {
+     "name": "question",
+     "type": "STRING",
+     "link": 17,
+     "widget": {
+      "name": "question"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "item",
+     "type": "*",
+     "links": [
+      18
+     ]
+    },
+    {
+     "name": "notes",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "widgets_values": [
+    ""
+   ]
+  },
+  {
+   "id": 11,
+   "type": "PreviewAny",
+   "title": "investigation: stopped without a fix",
+   "pos": [
+    2960,
+    620
+   ],
+   "size": [
+    500,
+    390
+   ],
+   "order": 10,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "comfy-core",
+    "Node name for S&R": "PreviewAny"
+   },
+   "inputs": [
+    {
+     "name": "source",
+     "type": "*",
+     "link": 18
+    }
+   ],
+   "outputs": [
+    {
+     "name": "STRING",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "widgets_values": []
+  },
+  {
+   "id": 12,
+   "type": "FactoryLoadSkill",
+   "title": "bug-regression",
+   "pos": [
+    2530,
+    -420
+   ],
+   "size": [
+    400,
+    130
+   ],
+   "order": 11,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "factory-core",
+    "Node name for S&R": "FactoryLoadSkill"
+   },
+   "inputs": [
+    {
+     "name": "skill",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "skill"
+     }
+    },
+    {
+     "name": "skills",
+     "type": "SKILLS",
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "SKILLS",
+     "type": "SKILLS",
+     "links": [
+      20
+     ]
+    }
+   ],
+   "widgets_values": [
+    "tonghaoch/mc-automation-nodes/bug-regression"
+   ]
+  },
+  {
+   "id": 13,
+   "type": "FactoryAgent",
+   "title": "Select or write regression test",
+   "pos": [
+    2530,
+    0
+   ],
+   "size": [
+    370,
+    360
+   ],
+   "order": 12,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "factory-core",
+    "Node name for S&R": "FactoryAgent"
+   },
+   "inputs": [
+    {
+     "name": "prompt",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "prompt"
+     }
+    },
+    {
+     "name": "code",
+     "type": "REPOSITORY,PULL_REQUEST",
+     "link": null
+    },
+    {
+     "name": "files",
+     "type": "FILE",
+     "link": 21
+    },
+    {
+     "name": "skills",
+     "type": "SKILLS",
+     "link": 20
+    },
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 19
+    },
+    {
+     "name": "wait_for_reply",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "wait_for_reply"
+     }
+    },
+    {
+     "name": "model",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "model"
+     }
+    },
+    {
+     "name": "reasoning_effort",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "reasoning_effort"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "answer",
+     "type": "STRING",
+     "links": []
+    },
+    {
+     "name": "new_files",
+     "type": "FILE",
+     "links": [
+      24
+     ]
+    }
+   ],
+   "widgets_values": [
+    "Use bug-regression on the supplied files. Return exactly one application/json file in new_files, not a skip. Never publish.",
+    false,
+    "gpt-6.3-astra",
+    "medium"
+   ]
+  },
+  {
+   "type": "McReproduceBug",
+   "flags": {},
+   "mode": 0,
+   "size": [
+    350,
+    230
+   ],
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "Node name for S&R": "McReproduceBug",
+    "ver": "v0.0.9"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 22
+    },
+    {
+     "name": "context",
+     "type": "FILE",
+     "link": 23
+    },
+    {
+     "name": "response",
+     "type": "FILE",
+     "link": 24
+    }
+   ],
+   "outputs": [
+    {
+     "name": "context",
+     "type": "FILE",
+     "links": [
+      27,
+      28
+     ]
+    },
+    {
+     "name": "plan",
+     "type": "*",
+     "links": [
+      72
+     ]
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "id": 14,
+   "order": 13,
+   "title": "Verify BEFORE on original code",
+   "pos": [
+    2960,
+    80
+   ],
+   "widgets_values": []
+  },
+  {
+   "type": "McBugRoute",
+   "flags": {},
+   "mode": 0,
+   "size": [
+    350,
+    230
+   ],
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "Node name for S&R": "McBugRoute",
+    "ver": "v0.0.9"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 25
+    },
+    {
+     "name": "context",
+     "type": "FILE",
+     "link": 27
+    },
+    {
+     "name": "route",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "route"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "context",
+     "type": "FILE",
+     "links": [
+      34,
+      36
+     ]
+    },
+    {
+     "name": "report",
+     "type": "*",
+     "links": []
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "id": 15,
+   "order": 14,
+   "title": "Continue: reproduction",
+   "pos": [
+    3500,
+    80
+   ],
+   "widgets_values": [
+    "continue"
+   ]
+  },
+  {
+   "type": "McBugRoute",
+   "flags": {},
+   "mode": 0,
+   "size": [
+    350,
+    230
+   ],
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "Node name for S&R": "McBugRoute",
+    "ver": "v0.0.9"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 26
+    },
+    {
+     "name": "context",
+     "type": "FILE",
+     "link": 28
+    },
+    {
+     "name": "route",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "route"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "context",
+     "type": "FILE",
+     "links": []
+    },
+    {
+     "name": "report",
+     "type": "*",
+     "links": [
+      29
+     ]
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "links": [
+      30
+     ]
+    }
+   ],
+   "id": 16,
+   "order": 15,
+   "title": "Pause: reproduction",
+   "pos": [
+    3500,
+    620
+   ],
+   "widgets_values": [
+    "pause"
+   ]
+  },
+  {
+   "id": 17,
+   "type": "FactoryApproval",
+   "title": "Acknowledge only. No fix will run.",
+   "pos": [
+    3925,
+    620
+   ],
+   "size": [
+    330,
+    210
+   ],
+   "order": 16,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "factory-core",
+    "Node name for S&R": "FactoryApproval"
+   },
+   "inputs": [
+    {
+     "name": "item",
+     "type": "*",
+     "link": 29
+    },
+    {
+     "name": "question",
+     "type": "STRING",
+     "link": 30,
+     "widget": {
+      "name": "question"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "item",
+     "type": "*",
+     "links": [
+      31
+     ]
+    },
+    {
+     "name": "notes",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "widgets_values": [
+    ""
+   ]
+  },
+  {
+   "id": 18,
+   "type": "PreviewAny",
+   "title": "reproduction: stopped without a fix",
+   "pos": [
+    4350,
+    620
+   ],
+   "size": [
+    500,
+    390
+   ],
+   "order": 17,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "comfy-core",
+    "Node name for S&R": "PreviewAny"
+   },
+   "inputs": [
+    {
+     "name": "source",
+     "type": "*",
+     "link": 31
+    }
+   ],
+   "outputs": [
+    {
+     "name": "STRING",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "widgets_values": []
+  },
+  {
+   "id": 19,
+   "type": "FactoryLoadSkill",
+   "title": "bug-fix",
+   "pos": [
+    3920,
+    -420
+   ],
+   "size": [
+    400,
+    130
+   ],
+   "order": 18,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "factory-core",
+    "Node name for S&R": "FactoryLoadSkill"
+   },
+   "inputs": [
+    {
+     "name": "skill",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "skill"
+     }
+    },
+    {
+     "name": "skills",
+     "type": "SKILLS",
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "SKILLS",
+     "type": "SKILLS",
+     "links": [
+      33,
+      45,
+      57
+     ]
+    }
+   ],
+   "widgets_values": [
+    "tonghaoch/mc-automation-nodes/bug-fix"
+   ]
+  },
+  {
+   "id": 20,
+   "type": "FactoryAgent",
+   "title": "Fix or rework 1",
+   "pos": [
+    3920,
+    0
+   ],
+   "size": [
+    370,
+    360
+   ],
+   "order": 19,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "factory-core",
+    "Node name for S&R": "FactoryAgent"
+   },
+   "inputs": [
+    {
+     "name": "prompt",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "prompt"
+     }
+    },
+    {
+     "name": "code",
+     "type": "REPOSITORY,PULL_REQUEST",
+     "link": null
+    },
+    {
+     "name": "files",
+     "type": "FILE",
+     "link": 34
+    },
+    {
+     "name": "skills",
+     "type": "SKILLS",
+     "link": 33
+    },
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 32
+    },
+    {
+     "name": "wait_for_reply",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "wait_for_reply"
+     }
+    },
+    {
+     "name": "model",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "model"
+     }
+    },
+    {
+     "name": "reasoning_effort",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "reasoning_effort"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "answer",
+     "type": "STRING",
+     "links": []
+    },
+    {
+     "name": "new_files",
+     "type": "FILE",
+     "links": [
+      37
+     ]
+    }
+   ],
+   "widgets_values": [
+    "Use bug-fix on the supplied files. Return exactly one application/json file in new_files, not a skip. Never publish.",
+    false,
+    "gpt-6.3-astra",
+    "medium"
+   ]
+  },
+  {
+   "type": "McCheckBugFix",
+   "flags": {},
+   "mode": 0,
+   "size": [
+    350,
+    230
+   ],
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "Node name for S&R": "McCheckBugFix",
+    "ver": "v0.0.9"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 35
+    },
+    {
+     "name": "context",
+     "type": "FILE",
+     "link": 36
+    },
+    {
+     "name": "step",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "step"
+     }
+    },
+    {
+     "name": "response",
+     "type": "FILE",
+     "link": 37
+    }
+   ],
+   "outputs": [
+    {
+     "name": "context",
+     "type": "FILE",
+     "links": [
+      40,
+      42
+     ]
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "id": 21,
+   "order": 20,
+   "title": "Apply and verify 1",
+   "pos": [
+    4345,
+    80
+   ],
+   "widgets_values": [
+    "apply"
+   ]
+  },
+  {
+   "id": 22,
+   "type": "FactoryLoadSkill",
+   "title": "bug-review",
+   "pos": [
+    4770,
+    -420
+   ],
+   "size": [
+    400,
+    130
+   ],
+   "order": 21,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "factory-core",
+    "Node name for S&R": "FactoryLoadSkill"
+   },
+   "inputs": [
+    {
+     "name": "skill",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "skill"
+     }
+    },
+    {
+     "name": "skills",
+     "type": "SKILLS",
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "SKILLS",
+     "type": "SKILLS",
+     "links": [
+      39,
+      51,
+      63
+     ]
+    }
+   ],
+   "widgets_values": [
+    "tonghaoch/mc-automation-nodes/bug-review"
+   ]
+  },
+  {
+   "id": 23,
+   "type": "FactoryAgent",
+   "title": "Independent review 1",
+   "pos": [
+    4770,
+    0
+   ],
+   "size": [
+    370,
+    360
+   ],
+   "order": 22,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "factory-core",
+    "Node name for S&R": "FactoryAgent"
+   },
+   "inputs": [
+    {
+     "name": "prompt",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "prompt"
+     }
+    },
+    {
+     "name": "code",
+     "type": "REPOSITORY,PULL_REQUEST",
+     "link": null
+    },
+    {
+     "name": "files",
+     "type": "FILE",
+     "link": 40
+    },
+    {
+     "name": "skills",
+     "type": "SKILLS",
+     "link": 39
+    },
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 38
+    },
+    {
+     "name": "wait_for_reply",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "wait_for_reply"
+     }
+    },
+    {
+     "name": "model",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "model"
+     }
+    },
+    {
+     "name": "reasoning_effort",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "reasoning_effort"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "answer",
+     "type": "STRING",
+     "links": []
+    },
+    {
+     "name": "new_files",
+     "type": "FILE",
+     "links": [
+      43
+     ]
+    }
+   ],
+   "widgets_values": [
+    "Use bug-review on the supplied files. Return exactly one application/json file in new_files, not a skip. Never publish.",
+    false,
+    "gpt-6.3-astra",
+    "medium"
+   ]
+  },
+  {
+   "type": "McCheckBugFix",
+   "flags": {},
+   "mode": 0,
+   "size": [
+    350,
+    230
+   ],
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "Node name for S&R": "McCheckBugFix",
+    "ver": "v0.0.9"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 41
+    },
+    {
+     "name": "context",
+     "type": "FILE",
+     "link": 42
+    },
+    {
+     "name": "step",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "step"
+     }
+    },
+    {
+     "name": "response",
+     "type": "FILE",
+     "link": 43
+    }
+   ],
+   "outputs": [
+    {
+     "name": "context",
+     "type": "FILE",
+     "links": [
+      46,
+      48
+     ]
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "id": 24,
+   "order": 23,
+   "title": "Record review 1",
+   "pos": [
+    5195,
+    80
+   ],
+   "widgets_values": [
+    "review"
+   ]
+  },
+  {
+   "id": 25,
+   "type": "FactoryAgent",
+   "title": "Fix or rework 2",
+   "pos": [
+    5620,
+    0
+   ],
+   "size": [
+    370,
+    360
+   ],
+   "order": 24,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "factory-core",
+    "Node name for S&R": "FactoryAgent"
+   },
+   "inputs": [
+    {
+     "name": "prompt",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "prompt"
+     }
+    },
+    {
+     "name": "code",
+     "type": "REPOSITORY,PULL_REQUEST",
+     "link": null
+    },
+    {
+     "name": "files",
+     "type": "FILE",
+     "link": 46
+    },
+    {
+     "name": "skills",
+     "type": "SKILLS",
+     "link": 45
+    },
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 44
+    },
+    {
+     "name": "wait_for_reply",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "wait_for_reply"
+     }
+    },
+    {
+     "name": "model",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "model"
+     }
+    },
+    {
+     "name": "reasoning_effort",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "reasoning_effort"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "answer",
+     "type": "STRING",
+     "links": []
+    },
+    {
+     "name": "new_files",
+     "type": "FILE",
+     "links": [
+      49
+     ]
+    }
+   ],
+   "widgets_values": [
+    "Use bug-fix on the supplied files. Return exactly one application/json file in new_files, not a skip. Never publish.",
+    false,
+    "gpt-6.3-astra",
+    "medium"
+   ]
+  },
+  {
+   "type": "McCheckBugFix",
+   "flags": {},
+   "mode": 0,
+   "size": [
+    350,
+    230
+   ],
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "Node name for S&R": "McCheckBugFix",
+    "ver": "v0.0.9"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 47
+    },
+    {
+     "name": "context",
+     "type": "FILE",
+     "link": 48
+    },
+    {
+     "name": "step",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "step"
+     }
+    },
+    {
+     "name": "response",
+     "type": "FILE",
+     "link": 49
+    }
+   ],
+   "outputs": [
+    {
+     "name": "context",
+     "type": "FILE",
+     "links": [
+      52,
+      54
+     ]
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "id": 26,
+   "order": 25,
+   "title": "Apply and verify 2",
+   "pos": [
+    6045,
+    80
+   ],
+   "widgets_values": [
+    "apply"
+   ]
+  },
+  {
+   "id": 27,
+   "type": "FactoryAgent",
+   "title": "Independent review 2",
+   "pos": [
+    6470,
+    0
+   ],
+   "size": [
+    370,
+    360
+   ],
+   "order": 26,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "factory-core",
+    "Node name for S&R": "FactoryAgent"
+   },
+   "inputs": [
+    {
+     "name": "prompt",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "prompt"
+     }
+    },
+    {
+     "name": "code",
+     "type": "REPOSITORY,PULL_REQUEST",
+     "link": null
+    },
+    {
+     "name": "files",
+     "type": "FILE",
+     "link": 52
+    },
+    {
+     "name": "skills",
+     "type": "SKILLS",
+     "link": 51
+    },
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 50
+    },
+    {
+     "name": "wait_for_reply",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "wait_for_reply"
+     }
+    },
+    {
+     "name": "model",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "model"
+     }
+    },
+    {
+     "name": "reasoning_effort",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "reasoning_effort"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "answer",
+     "type": "STRING",
+     "links": []
+    },
+    {
+     "name": "new_files",
+     "type": "FILE",
+     "links": [
+      55
+     ]
+    }
+   ],
+   "widgets_values": [
+    "Use bug-review on the supplied files. Return exactly one application/json file in new_files, not a skip. Never publish.",
+    false,
+    "gpt-6.3-astra",
+    "medium"
+   ]
+  },
+  {
+   "type": "McCheckBugFix",
+   "flags": {},
+   "mode": 0,
+   "size": [
+    350,
+    230
+   ],
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "Node name for S&R": "McCheckBugFix",
+    "ver": "v0.0.9"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 53
+    },
+    {
+     "name": "context",
+     "type": "FILE",
+     "link": 54
+    },
+    {
+     "name": "step",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "step"
+     }
+    },
+    {
+     "name": "response",
+     "type": "FILE",
+     "link": 55
+    }
+   ],
+   "outputs": [
+    {
+     "name": "context",
+     "type": "FILE",
+     "links": [
+      58,
+      60
+     ]
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "id": 28,
+   "order": 27,
+   "title": "Record review 2",
+   "pos": [
+    6895,
+    80
+   ],
+   "widgets_values": [
+    "review"
+   ]
+  },
+  {
+   "id": 29,
+   "type": "FactoryAgent",
+   "title": "Fix or rework 3",
+   "pos": [
+    7320,
+    0
+   ],
+   "size": [
+    370,
+    360
+   ],
+   "order": 28,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "factory-core",
+    "Node name for S&R": "FactoryAgent"
+   },
+   "inputs": [
+    {
+     "name": "prompt",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "prompt"
+     }
+    },
+    {
+     "name": "code",
+     "type": "REPOSITORY,PULL_REQUEST",
+     "link": null
+    },
+    {
+     "name": "files",
+     "type": "FILE",
+     "link": 58
+    },
+    {
+     "name": "skills",
+     "type": "SKILLS",
+     "link": 57
+    },
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 56
+    },
+    {
+     "name": "wait_for_reply",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "wait_for_reply"
+     }
+    },
+    {
+     "name": "model",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "model"
+     }
+    },
+    {
+     "name": "reasoning_effort",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "reasoning_effort"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "answer",
+     "type": "STRING",
+     "links": []
+    },
+    {
+     "name": "new_files",
+     "type": "FILE",
+     "links": [
+      61
+     ]
+    }
+   ],
+   "widgets_values": [
+    "Use bug-fix on the supplied files. Return exactly one application/json file in new_files, not a skip. Never publish.",
+    false,
+    "gpt-6.3-astra",
+    "medium"
+   ]
+  },
+  {
+   "type": "McCheckBugFix",
+   "flags": {},
+   "mode": 0,
+   "size": [
+    350,
+    230
+   ],
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "Node name for S&R": "McCheckBugFix",
+    "ver": "v0.0.9"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 59
+    },
+    {
+     "name": "context",
+     "type": "FILE",
+     "link": 60
+    },
+    {
+     "name": "step",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "step"
+     }
+    },
+    {
+     "name": "response",
+     "type": "FILE",
+     "link": 61
+    }
+   ],
+   "outputs": [
+    {
+     "name": "context",
+     "type": "FILE",
+     "links": [
+      64,
+      66
+     ]
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "id": 30,
+   "order": 29,
+   "title": "Apply and verify 3",
+   "pos": [
+    7745,
+    80
+   ],
+   "widgets_values": [
+    "apply"
+   ]
+  },
+  {
+   "id": 31,
+   "type": "FactoryAgent",
+   "title": "Independent review 3",
+   "pos": [
+    8170,
+    0
+   ],
+   "size": [
+    370,
+    360
+   ],
+   "order": 30,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "factory-core",
+    "Node name for S&R": "FactoryAgent"
+   },
+   "inputs": [
+    {
+     "name": "prompt",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "prompt"
+     }
+    },
+    {
+     "name": "code",
+     "type": "REPOSITORY,PULL_REQUEST",
+     "link": null
+    },
+    {
+     "name": "files",
+     "type": "FILE",
+     "link": 64
+    },
+    {
+     "name": "skills",
+     "type": "SKILLS",
+     "link": 63
+    },
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 62
+    },
+    {
+     "name": "wait_for_reply",
+     "type": "BOOLEAN",
+     "link": null,
+     "widget": {
+      "name": "wait_for_reply"
+     }
+    },
+    {
+     "name": "model",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "model"
+     }
+    },
+    {
+     "name": "reasoning_effort",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "reasoning_effort"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "answer",
+     "type": "STRING",
+     "links": []
+    },
+    {
+     "name": "new_files",
+     "type": "FILE",
+     "links": [
+      67
+     ]
+    }
+   ],
+   "widgets_values": [
+    "Use bug-review on the supplied files. Return exactly one application/json file in new_files, not a skip. Never publish.",
+    false,
+    "gpt-6.3-astra",
+    "medium"
+   ]
+  },
+  {
+   "type": "McCheckBugFix",
+   "flags": {},
+   "mode": 0,
+   "size": [
+    350,
+    230
+   ],
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "Node name for S&R": "McCheckBugFix",
+    "ver": "v0.0.9"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 65
+    },
+    {
+     "name": "context",
+     "type": "FILE",
+     "link": 66
+    },
+    {
+     "name": "step",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "step"
+     }
+    },
+    {
+     "name": "response",
+     "type": "FILE",
+     "link": 67
+    }
+   ],
+   "outputs": [
+    {
+     "name": "context",
+     "type": "FILE",
+     "links": [
+      69
+     ]
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "id": 32,
+   "order": 31,
+   "title": "Record review 3",
+   "pos": [
+    8595,
+    80
+   ],
+   "widgets_values": [
+    "review"
+   ]
+  },
+  {
+   "type": "McCheckBugFix",
+   "flags": {},
+   "mode": 0,
+   "size": [
+    350,
+    230
+   ],
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "Node name for S&R": "McCheckBugFix",
+    "ver": "v0.0.9"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 68
+    },
+    {
+     "name": "context",
+     "type": "FILE",
+     "link": 69
+    },
+    {
+     "name": "step",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "step"
+     }
+    },
+    {
+     "name": "response",
+     "type": "FILE",
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "context",
+     "type": "FILE",
+     "links": [
+      71
+     ]
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "id": 33,
+   "order": 32,
+   "title": "Final validation and AFTER",
+   "pos": [
+    9020,
+    80
+   ],
+   "widgets_values": [
+    "final"
+   ]
+  },
+  {
+   "type": "McPublishBugFix",
+   "flags": {},
+   "mode": 0,
+   "size": [
+    350,
+    230
+   ],
+   "properties": {
+    "aux_id": "tonghaoch/mc-automation-nodes",
+    "Node name for S&R": "McPublishBugFix",
+    "ver": "v0.0.9"
+   },
+   "inputs": [
+    {
+     "name": "codespace",
+     "type": "CODESPACE",
+     "link": 70
+    },
+    {
+     "name": "context",
+     "type": "FILE",
+     "link": 71
+    },
+    {
+     "name": "plan",
+     "type": "*",
+     "link": 72
+    },
+    {
+     "name": "record",
+     "type": "*",
+     "link": 73
+    },
+    {
+     "name": "create_pr",
+     "type": "BOOLEAN",
+     "link": 74,
+     "widget": {
+      "name": "create_pr"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "pr_url",
+     "type": "STRING",
+     "links": []
+    },
+    {
+     "name": "validation_results",
+     "type": "*",
+     "links": [
+      76
+     ]
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "links": [
+      75
+     ]
+    },
+    {
+     "name": "patch",
+     "type": "FILE",
+     "links": [
+      77
+     ]
+    },
+    {
+     "name": "evidence",
+     "type": "FILE",
+     "links": [
+      78
+     ]
+    }
+   ],
+   "id": 34,
+   "order": 33,
+   "title": "Deliver verified Bug fix",
+   "pos": [
+    9440,
+    80
+   ],
+   "widgets_values": [
+    false
+   ]
+  },
+  {
+   "id": 35,
+   "type": "PreviewAny",
+   "title": "Draft URL or local branch",
+   "pos": [
+    9860,
+    -170
+   ],
+   "size": [
+    500,
+    390
+   ],
+   "order": 34,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "comfy-core",
+    "Node name for S&R": "PreviewAny"
+   },
+   "inputs": [
+    {
+     "name": "source",
+     "type": "*",
+     "link": 75
+    }
+   ],
+   "outputs": [
+    {
+     "name": "STRING",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "widgets_values": []
+  },
+  {
+   "id": 36,
+   "type": "PreviewAny",
+   "title": "RCA and BEFORE / AFTER",
+   "pos": [
+    9860,
+    170
+   ],
+   "size": [
+    500,
+    390
+   ],
+   "order": 35,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "comfy-core",
+    "Node name for S&R": "PreviewAny"
+   },
+   "inputs": [
+    {
+     "name": "source",
+     "type": "*",
+     "link": 76
+    }
+   ],
+   "outputs": [
+    {
+     "name": "STRING",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "widgets_values": []
+  },
+  {
+   "id": 37,
+   "type": "PreviewAny",
+   "title": "Review patch",
+   "pos": [
+    10420,
+    -170
+   ],
+   "size": [
+    500,
+    390
+   ],
+   "order": 36,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "comfy-core",
+    "Node name for S&R": "PreviewAny"
+   },
+   "inputs": [
+    {
+     "name": "source",
+     "type": "*",
+     "link": 77
+    }
+   ],
+   "outputs": [
+    {
+     "name": "STRING",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "widgets_values": []
+  },
+  {
+   "id": 38,
+   "type": "PreviewAny",
+   "title": "Review and verification evidence",
+   "pos": [
+    10420,
+    280
+   ],
+   "size": [
+    500,
+    390
+   ],
+   "order": 37,
+   "mode": 0,
+   "flags": {},
+   "properties": {
+    "cnr_id": "comfy-core",
+    "Node name for S&R": "PreviewAny"
+   },
+   "inputs": [
+    {
+     "name": "source",
+     "type": "*",
+     "link": 78
+    }
+   ],
+   "outputs": [
+    {
+     "name": "STRING",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "widgets_values": []
+  }
+ ],
+ "links": [
+  [
+   1,
+   1,
+   0,
+   2,
+   0,
+   "CODESPACE"
+  ],
+  [
+   2,
+   1,
+   0,
+   4,
+   0,
+   "CODESPACE"
+  ],
+  [
+   3,
+   2,
+   0,
+   4,
+   1,
+   "*"
+  ],
+  [
+   4,
+   3,
+   0,
+   4,
+   3,
+   "BOOLEAN"
+  ],
+  [
+   5,
+   1,
+   0,
+   6,
+   4,
+   "CODESPACE"
+  ],
+  [
+   6,
+   5,
+   0,
+   6,
+   3,
+   "SKILLS"
+  ],
+  [
+   7,
+   4,
+   2,
+   6,
+   2,
+   "FILE"
+  ],
+  [
+   8,
+   4,
+   1,
+   6,
+   1,
+   "REPOSITORY"
+  ],
+  [
+   9,
+   1,
+   0,
+   7,
+   0,
+   "CODESPACE"
+  ],
+  [
+   10,
+   4,
+   0,
+   7,
+   1,
+   "*"
+  ],
+  [
+   11,
+   6,
+   1,
+   7,
+   2,
+   "FILE"
+  ],
+  [
+   12,
+   1,
+   0,
+   8,
+   0,
+   "CODESPACE"
+  ],
+  [
+   13,
+   1,
+   0,
+   9,
+   0,
+   "CODESPACE"
+  ],
+  [
+   14,
+   7,
+   0,
+   8,
+   1,
+   "FILE"
+  ],
+  [
+   15,
+   7,
+   0,
+   9,
+   1,
+   "FILE"
+  ],
+  [
+   16,
+   9,
+   1,
+   10,
+   0,
+   "*"
+  ],
+  [
+   17,
+   9,
+   2,
+   10,
+   1,
+   "STRING"
+  ],
+  [
+   18,
+   10,
+   0,
+   11,
+   0,
+   "*"
+  ],
+  [
+   19,
+   1,
+   0,
+   13,
+   4,
+   "CODESPACE"
+  ],
+  [
+   20,
+   12,
+   0,
+   13,
+   3,
+   "SKILLS"
+  ],
+  [
+   21,
+   8,
+   0,
+   13,
+   2,
+   "FILE"
+  ],
+  [
+   22,
+   1,
+   0,
+   14,
+   0,
+   "CODESPACE"
+  ],
+  [
+   23,
+   8,
+   0,
+   14,
+   1,
+   "FILE"
+  ],
+  [
+   24,
+   13,
+   1,
+   14,
+   2,
+   "FILE"
+  ],
+  [
+   25,
+   1,
+   0,
+   15,
+   0,
+   "CODESPACE"
+  ],
+  [
+   26,
+   1,
+   0,
+   16,
+   0,
+   "CODESPACE"
+  ],
+  [
+   27,
+   14,
+   0,
+   15,
+   1,
+   "FILE"
+  ],
+  [
+   28,
+   14,
+   0,
+   16,
+   1,
+   "FILE"
+  ],
+  [
+   29,
+   16,
+   1,
+   17,
+   0,
+   "*"
+  ],
+  [
+   30,
+   16,
+   2,
+   17,
+   1,
+   "STRING"
+  ],
+  [
+   31,
+   17,
+   0,
+   18,
+   0,
+   "*"
+  ],
+  [
+   32,
+   1,
+   0,
+   20,
+   4,
+   "CODESPACE"
+  ],
+  [
+   33,
+   19,
+   0,
+   20,
+   3,
+   "SKILLS"
+  ],
+  [
+   34,
+   15,
+   0,
+   20,
+   2,
+   "FILE"
+  ],
+  [
+   35,
+   1,
+   0,
+   21,
+   0,
+   "CODESPACE"
+  ],
+  [
+   36,
+   15,
+   0,
+   21,
+   1,
+   "FILE"
+  ],
+  [
+   37,
+   20,
+   1,
+   21,
+   3,
+   "FILE"
+  ],
+  [
+   38,
+   1,
+   0,
+   23,
+   4,
+   "CODESPACE"
+  ],
+  [
+   39,
+   22,
+   0,
+   23,
+   3,
+   "SKILLS"
+  ],
+  [
+   40,
+   21,
+   0,
+   23,
+   2,
+   "FILE"
+  ],
+  [
+   41,
+   1,
+   0,
+   24,
+   0,
+   "CODESPACE"
+  ],
+  [
+   42,
+   21,
+   0,
+   24,
+   1,
+   "FILE"
+  ],
+  [
+   43,
+   23,
+   1,
+   24,
+   3,
+   "FILE"
+  ],
+  [
+   44,
+   1,
+   0,
+   25,
+   4,
+   "CODESPACE"
+  ],
+  [
+   45,
+   19,
+   0,
+   25,
+   3,
+   "SKILLS"
+  ],
+  [
+   46,
+   24,
+   0,
+   25,
+   2,
+   "FILE"
+  ],
+  [
+   47,
+   1,
+   0,
+   26,
+   0,
+   "CODESPACE"
+  ],
+  [
+   48,
+   24,
+   0,
+   26,
+   1,
+   "FILE"
+  ],
+  [
+   49,
+   25,
+   1,
+   26,
+   3,
+   "FILE"
+  ],
+  [
+   50,
+   1,
+   0,
+   27,
+   4,
+   "CODESPACE"
+  ],
+  [
+   51,
+   22,
+   0,
+   27,
+   3,
+   "SKILLS"
+  ],
+  [
+   52,
+   26,
+   0,
+   27,
+   2,
+   "FILE"
+  ],
+  [
+   53,
+   1,
+   0,
+   28,
+   0,
+   "CODESPACE"
+  ],
+  [
+   54,
+   26,
+   0,
+   28,
+   1,
+   "FILE"
+  ],
+  [
+   55,
+   27,
+   1,
+   28,
+   3,
+   "FILE"
+  ],
+  [
+   56,
+   1,
+   0,
+   29,
+   4,
+   "CODESPACE"
+  ],
+  [
+   57,
+   19,
+   0,
+   29,
+   3,
+   "SKILLS"
+  ],
+  [
+   58,
+   28,
+   0,
+   29,
+   2,
+   "FILE"
+  ],
+  [
+   59,
+   1,
+   0,
+   30,
+   0,
+   "CODESPACE"
+  ],
+  [
+   60,
+   28,
+   0,
+   30,
+   1,
+   "FILE"
+  ],
+  [
+   61,
+   29,
+   1,
+   30,
+   3,
+   "FILE"
+  ],
+  [
+   62,
+   1,
+   0,
+   31,
+   4,
+   "CODESPACE"
+  ],
+  [
+   63,
+   22,
+   0,
+   31,
+   3,
+   "SKILLS"
+  ],
+  [
+   64,
+   30,
+   0,
+   31,
+   2,
+   "FILE"
+  ],
+  [
+   65,
+   1,
+   0,
+   32,
+   0,
+   "CODESPACE"
+  ],
+  [
+   66,
+   30,
+   0,
+   32,
+   1,
+   "FILE"
+  ],
+  [
+   67,
+   31,
+   1,
+   32,
+   3,
+   "FILE"
+  ],
+  [
+   68,
+   1,
+   0,
+   33,
+   0,
+   "CODESPACE"
+  ],
+  [
+   69,
+   32,
+   0,
+   33,
+   1,
+   "FILE"
+  ],
+  [
+   70,
+   1,
+   0,
+   34,
+   0,
+   "CODESPACE"
+  ],
+  [
+   71,
+   33,
+   0,
+   34,
+   1,
+   "FILE"
+  ],
+  [
+   72,
+   14,
+   1,
+   34,
+   2,
+   "*"
+  ],
+  [
+   73,
+   4,
+   0,
+   34,
+   3,
+   "*"
+  ],
+  [
+   74,
+   3,
+   0,
+   34,
+   4,
+   "BOOLEAN"
+  ],
+  [
+   75,
+   34,
+   2,
+   35,
+   0,
+   "STRING"
+  ],
+  [
+   76,
+   34,
+   1,
+   36,
+   0,
+   "*"
+  ],
+  [
+   77,
+   34,
+   3,
+   37,
+   0,
+   "FILE"
+  ],
+  [
+   78,
+   34,
+   4,
+   38,
+   0,
+   "FILE"
+  ]
+ ],
+ "groups": [],
+ "config": {},
+ "extra": {}
+}

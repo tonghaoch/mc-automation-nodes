@@ -1,4 +1,25 @@
-# How the graduation workflows work
+# How the ODSP-Web workflows work
+
+## ADO Bug investigation and fix
+
+Both [Bug](../example_workflows/ado-bug-investigation-and-fix.json) and [Bug inline](../example_workflows/ado-bug-investigation-and-fix-inline.json) require one work item link. The program reads the original Bug with the Codespace identity. It binds the ID, revision, user, synchronized commit, run and Draft choice. It sends the investigation Agent the title, state, area, tags, description, repro steps, acceptance criteria and up to ten recent comments. It checks up to four attachments of up to 2 MiB each, including PNG/JPEG screenshots and text from TXT, MD, JSON or log files. It records missing optional evidence. The load node constructs its own ADO requests instead of following links in Bug content.
+
+The investigation Agent alone gets a disposable `code` checkout pinned to that SHA. It returns a proposed explanation, a local reproduction plan and exact source excerpts, or an exception. The program checks the cited lines against the synchronized commit. A matching area or an Agent's confidence alone is not proof of ownership. Limit the repair to at most 12 cited TypeScript files under `src` in up to three Rush packages. Preparation runs `rush install` only for an in-scope case.
+
+| Outcome | Next action |
+| --- | --- |
+| `OUT_OF_SCOPE` or `INSUFFICIENT_EVIDENCE` | Pause with the finding and missing evidence. Do not start the fix. |
+| `NOT_REPRODUCED` | The named test already passes on the original code. Pause without editing the product. |
+| `INCONCLUSIVE` | No trustworthy failing assertion, suitable fixture or supported test environment. Pause with the reason. |
+| `REPRODUCED` | The same named regression must pass on the reviewed patch. Only this branch can start the fix Agent. |
+
+Each decision uses two complementary program nodes. The unselected one writes `WF_SKIP`, which skips its dependents. Exception branches end at **Approval** and **Preview**. An acknowledgement is not connected to the fix or delivery. A run that finishes after acknowledgement has an investigation report, not a verified fix. Access, malformed handoff, workspace and execution errors are distinct failures.
+
+**BEFORE.** The test Agent can select an existing test or propose a new one in an existing source directory. It cannot supply a command. The selected assertion must reference a direct relative import of the investigated product, or a value derived from it. A new test cannot share a compiled filename with an existing suite. The program creates a run-specific branch, checks that only the test was added, builds the owner and invokes its `_phase:test` script for the compiled CommonJS file. A fresh `jest-output/JUnit.xml` must identify exactly one matching executed case. BEFORE requires a failing test process, no other failures, and the predicted single-line Jest `Expected` and `Received` mismatch. A skipped case, stale report, setup error or unmatched failure cannot authorize a fix. On a clean pause, the program removes only its own unchanged test addition and returns to `main`.
+
+**Fix and AFTER.** A program applies exact edits to the investigated files and can add one dedicated KillSwitch module. The test file is immutable. The program checks that selecting the activated branch of the assigned guard restores the original source syntax, apart from the guard declaration and its imports. Independent review checks the test's connection to the reported symptom, actual guard coverage, fallback behavior and the full diff. Up to three repair/review rounds use the same package checks as the other workflows. A green package suite does not substitute for re-running the original named test. Final verification repeats the checks on the reviewed bytes.
+
+**Delivery.** The program compares the original Bug binding, BEFORE plan, Draft choice, test identity, patch hash and latest work item revision. It emits a patch and `bug-verification.json` with local evidence. A Draft must also match the published commit, author, branch and target and have auto-complete off. There is no browser verification or ADO work item mutation. See [recovery](troubleshooting.md#ado-bug-pauses-or-fails).
 
 ## Flight detection and execution
 

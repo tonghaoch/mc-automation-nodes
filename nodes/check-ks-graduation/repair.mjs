@@ -41,6 +41,9 @@ export function snapshot(repo, state, patch) {
     const priority = changed.has(path) ? 0 : references.has(path) || diagnostics.includes(relative) ? 1 : directories.has(dirname(path)) ? 2 : 3;
     groups[priority].push(path);
   }
+  if (policy.family === 'bug') {
+    for (const path of patch.paths) if (!groups[0].includes(path)) groups[0].push(path);
+  }
   let budget = contextLimit - Buffer.byteLength(JSON.stringify(state)) - 1024 * 1024;
   for (const path of groups.flat()) {
     const text = source(repo, path, budget);
@@ -81,7 +84,7 @@ export function filePatch(path, old, next) {
 
 const suppression = /\b(?:it|test|describe)\s*\.\s*(?:skip|only|todo)\b|\b(?:xit|xdescribe|fit|fdescribe)\s*\(|eslint-disable|@ts-(?:ignore|nocheck|expect-error)|istanbul ignore|c8 ignore/gi;
 
-function rejectNewSuppressions(old, next, path) {
+export function rejectNewSuppressions(old, next, path) {
   const counts = new Map();
   const matches = text => (text.match(suppression) ?? []).map(s => s.toLowerCase().replaceAll(/\s/g, ''));
   for (const match of matches(old)) counts.set(match, (counts.get(match) ?? 0) + 1);
@@ -105,6 +108,16 @@ export function applyEdits(repo, state, edits, dir) {
     requireThat(typeof path === 'string' && editable(path) &&
       state.scope.includes(projectOf(path).projectFolder) &&
       typeof reason === 'string' && reason.trim() && reason.length <= 500, 'Repair outside the source snapshot or missing a reason.');
+    if (edit.create !== undefined) {
+      requireThat(policy.family === 'bug' && path === plan.killSwitch.path && !changed.has(path) &&
+        !existsSync(join(repo.dir, path)) && !Object.hasOwn(state.files, path) && typeof edit.create === 'string' &&
+        edit.create.trim() && !edit.create.includes('\0') && Object.keys(edit).every(k => ['path', 'create', 'reason'].includes(k)),
+      'Only the assigned new KillSwitch file can be created.');
+      rejectNewSuppressions('', edit.create, path);
+      checkGuids(path, '', edit.create, new Set(), plan.killSwitch.guid.toLowerCase());
+      changed.set(path, edit.create);
+      continue;
+    }
     if (edit.restore === true) {
       requireThat(!changed.has(path) && Object.hasOwn(state.restorable, path) && !existsSync(join(repo.dir, path)) &&
         state.paths.includes(path) && before === undefined && after === undefined && edit.delete === undefined,
@@ -135,13 +148,16 @@ export function applyEdits(repo, state, edits, dir) {
     } else {
       requireThat(source(repo, path, contextLimit) === old, `Source changed before repair: ${path}`);
       rejectNewSuppressions(old, next ?? '', path);
-      checkGuids(path, old, next ?? '');
+      checkGuids(path, old, next ?? '', new Set(), policy.family === 'bug' ? plan.killSwitch.guid.toLowerCase() : undefined);
       policy.checkSource?.(repo, plan, path, old, next ?? '');
       if (next === null) state.restorable[path] = old;
     }
     diff += filePatch(path, old, next);
   }
   applyPatch(repo, dir, diff, () => assertCurrent(repo, state));
+  if (policy.family === 'bug' && changed.has(plan.killSwitch.path) && !Object.hasOwn(state.files, plan.killSwitch.path)) {
+    repo.git('add', '-N', '--', plan.killSwitch.path);
+  }
 }
 
 export function applyPatch(repo, dir, diff, verify) {

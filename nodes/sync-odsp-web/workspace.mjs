@@ -44,6 +44,15 @@ export function adoToken() {
   return token;
 }
 
+export const identityUrl = 'https://dev.azure.com/onedrive/_apis/connectionData?api-version=7.1-preview';
+
+export function adoIdentity({ authenticatedUser }) {
+  const email = authenticatedUser?.properties?.Account?.$value;
+  requireThat(authenticatedUser?.id && /^[a-z][a-z0-9-]*@microsoft\.com$/i.test(email),
+    'Use a Microsoft user account for the Codespace ADO sign-in.');
+  return { id: authenticatedUser.id, email };
+}
+
 function checkDiagnostic(output) {
   const text = stripVTControlCharacters(output);
   const lines = [];
@@ -80,6 +89,7 @@ export function command(cwd, executable, args, { allowEmpty = false, label = exe
     const reason = /authentication failed|could not read Username|TF401019|unauthorized/i.test(result.stderr ?? '')
       ? ' Check the Codespace Azure DevOps sign-in and repository access.' : '';
     const error = new Error(`${label} failed (${result.signal ?? result.status}).${reason}`);
+    error.exitCode = result.status;
     if (diagnostics && capture && !result.signal && !reason) error.diagnostic = checkDiagnostic(`${result.stdout}\n${result.stderr}`);
     throw error;
   }

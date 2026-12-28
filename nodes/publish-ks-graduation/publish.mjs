@@ -1,8 +1,7 @@
-import { adoToken, requireThat } from './workspace.mjs';
+import { adoIdentity, adoToken, identityUrl, requireThat } from './workspace.mjs';
 import { describe, family } from './policy.mjs';
 
 const ado = 'https://dev.azure.com/onedrive/ODSP-Web/_apis/git/repositories/odsp-web/pullrequests';
-const identityUrl = 'https://dev.azure.com/onedrive/_apis/connectionData?api-version=7.1-preview';
 
 export async function publisher(repo, { getToken = adoToken, request = fetch } = {}) {
   async function rest(token, url, body) {
@@ -19,17 +18,11 @@ export async function publisher(repo, { getToken = adoToken, request = fetch } =
       throw new Error(`ADO ${method} returned invalid JSON. Check the Codespace sign-in.`);
     }
   }
-  async function identity(token) {
-    const { authenticatedUser } = await rest(token, identityUrl);
-    const email = authenticatedUser?.properties?.Account?.$value;
-    requireThat(authenticatedUser?.id && /^[a-z][a-z0-9-]*@microsoft\.com$/i.test(email),
-      'Use a Microsoft user account for the Codespace ADO sign-in.');
-    return { id: authenticatedUser.id, email };
-  }
+  const identity = async token => adoIdentity(await rest(token, identityUrl));
   const initial = getToken();
   const { id, email } = await identity(initial);
   const alias = email.split('@')[0].toLowerCase();
-  const name = `user/${alias}/graduate-${family}-${repo.runId}`;
+  const name = `user/${alias}/${family === 'bug' ? 'fix-ado' : `graduate-${family}`}-${repo.runId}`;
   const ref = `refs/heads/${name}`;
   const tip = token => repo.authenticatedGit(['ls-remote', '--refs', 'origin', ref], token).trim();
   repo.git('check-ref-format', '--branch', name);
@@ -41,7 +34,7 @@ export async function publisher(repo, { getToken = adoToken, request = fetch } =
       ...lines,
       `Rush build and test: ${packages.join(', ')}.`, 'Draft only. No rollout settings changed.'
     ].join('\n');
-    requireThat(description.length <= 4000, 'Too many targets for the draft description.');
+    requireThat(description.length <= 4000, 'Draft description exceeds the ADO limit.');
     const token = getToken();
     const current = await identity(token);
     requireThat(current.id === id && current.email === email, 'ADO identity changed during graduation.');

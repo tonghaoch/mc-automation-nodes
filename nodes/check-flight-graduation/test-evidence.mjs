@@ -7,7 +7,7 @@ import { requireThat } from './workspace.mjs';
 
 const notExecuted = new Set(['SKIPPED', 'FROM CACHE']);
 
-function fingerprint(path) {
+export function fingerprint(path) {
   const info = lstatSync(path, { bigint: true, throwIfNoEntry: false });
   if (!info) return null;
   requireThat(info.isFile() && realpathSync(path) === path && info.size <= 32n * 1024n * 1024n,

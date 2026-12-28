@@ -1,0 +1,63 @@
+{
+  "name": "McCheckBugFix",
+  "display_name": "Check Bug fix",
+  "description": "Apply scoped edits, validate the identical regression, record independent findings or verify the final candidate.",
+  "category": "ODSP/Web",
+  "python_module": "custom_nodes.mc_odsp_automation_nodes",
+  "output_node": false,
+  "inputs": {
+    "codespace": {
+      "name": "codespace",
+      "type": "CODESPACE"
+    },
+    "context": {
+      "name": "context",
+      "type": "FILE"
+    },
+    "step": {
+      "name": "step",
+      "type": "COMBO",
+      "options": [
+        "apply",
+        "review",
+        "final"
+      ],
+      "default": "apply"
+    },
+    "response": {
+      "name": "response",
+      "type": "FILE",
+      "isOptional": true
+    }
+  },
+  "outputs": [
+    {
+      "index": 0,
+      "name": "context",
+      "type": "FILE",
+      "is_list": false
+    },
+    {
+      "index": 1,
+      "name": "summary",
+      "type": "STRING",
+      "is_list": false
+    }
+  ],
+  "hidden": {
+    "factory": {
+      "kind": "program",
+      "effects": "writes",
+      "minutes": 360,
+      "command": [
+        "flock",
+        "-n",
+        "-E",
+        "75",
+        "/workspaces/odsp-web/.git",
+        "node",
+        "main.mjs"
+      ]
+    }
+  }
+}

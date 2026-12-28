@@ -1,32 +1,43 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
+import { dirname } from 'node:path';
+import { buildBugWorkflows } from './bug-workflows.mjs';
 
 function generated(path, content) {
   if (process.argv.includes('--check')) assert.equal(readFileSync(path, 'utf8'), content, `Run npm run build for ${path}`);
-  else writeFileSync(path, content);
+  else {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  }
 }
 
 // Factory ships only the selected node's folder, not the repository root.
 const ks = ['check-ks-graduation', 'publish-ks-graduation'];
 const flight = ['check-flight-graduation', 'publish-flight-graduation'];
-for (const [source, destinations] of [
+const bug = ['assess-ado-bug', 'reproduce-ado-bug', 'check-ado-bug', 'publish-ado-bug'];
+for (const [source, destinations, filename] of [
   ['sync-odsp-web/workspace.mjs', ['prepare-odsp-web-dependencies', 'detect-killswitches', 'graduate-killswitches',
-    'graduate-flight', ...ks, ...flight]],
+    'graduate-flight', ...ks, ...flight, 'load-ado-bug', ...bug]],
   ['detect-killswitches/scan.mjs', ['graduate-killswitches']],
   ['graduate-flight/scan.mjs', flight],
   ['graduate-killswitches/policy.mjs', ks],
   ['graduate-flight/policy.mjs', flight],
-  ['graduate-killswitches/patch.mjs', ['graduate-flight', ...ks, ...flight]],
-  ['graduate-killswitches/publish.mjs', ['publish-ks-graduation', 'graduate-flight', 'publish-flight-graduation']],
-  ['check-ks-graduation/repair.mjs', ['graduate-flight', 'check-flight-graduation']],
-  ['check-ks-graduation/test-evidence.mjs', ['check-flight-graduation']],
-  ['check-ks-graduation/read-junit.py', ['check-flight-graduation']],
-  ['check-ks-graduation/main.mjs', ['check-flight-graduation']],
-  ['publish-ks-graduation/main.mjs', ['publish-flight-graduation']]
+  ['graduate-killswitches/patch.mjs', ['graduate-flight', ...ks, ...flight, ...bug]],
+  ['graduate-killswitches/publish.mjs', ['publish-ks-graduation', 'graduate-flight', 'publish-flight-graduation', 'publish-ado-bug']],
+  ['check-ks-graduation/repair.mjs', ['graduate-flight', 'check-flight-graduation', 'assess-ado-bug', 'reproduce-ado-bug', 'check-ado-bug']],
+  ['check-ks-graduation/test-evidence.mjs', ['check-flight-graduation', ...bug]],
+  ['check-ks-graduation/read-junit.py', ['check-flight-graduation', 'check-ado-bug']],
+  ['check-ks-graduation/main.mjs', ['check-flight-graduation', 'check-ado-bug']],
+  ['publish-ks-graduation/main.mjs', ['publish-flight-graduation', 'publish-ado-bug']],
+  ['load-ado-bug/ado.mjs', bug],
+  ['prepare-odsp-web-dependencies/main.mjs', ['assess-ado-bug'], 'prepare.mjs'],
+  ['check-ado-bug/policy.mjs', bug.filter(name => name !== 'check-ado-bug')],
+  ['check-ado-bug/regression.mjs', bug.filter(name => name !== 'check-ado-bug')],
+  ['check-ado-bug/read-regression.py', ['reproduce-ado-bug']]
 ]) {
   const content = readFileSync(`nodes/${source}`, 'utf8');
   for (const folder of destinations) {
-    const path = `nodes/${folder}/${source.split('/')[1]}`;
+    const path = `nodes/${folder}/${filename ?? source.split('/')[1]}`;
     generated(path, content);
   }
 }
@@ -83,3 +94,5 @@ for (const [suffix, id] of [['', '2a5097fa-6141-4ac4-a862-4446a4271578'], ['-inl
   assert.ok(Buffer.byteLength(text) <= 65536, 'Flight workflow exceeds 64 KiB');
   generated(`example_workflows/flight-graduation${suffix}.json`, text);
 }
+
+buildBugWorkflows(generated);

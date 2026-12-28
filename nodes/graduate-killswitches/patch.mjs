@@ -6,7 +6,7 @@ import { projectsAt, repository, requireThat } from './workspace.mjs';
 
 export const rounds = 3;
 export const contextLimit = 12 * 1024 * 1024;
-export const planOf = state => family === 'flight' ? state.plan : state.approved;
+export const planOf = state => family === 'ks' ? state.approved : state.plan;
 export const digest = text => createHash('sha256').update(text).digest('hex');
 const flags = ['--binary', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames'];
 
@@ -19,7 +19,7 @@ export function editable(path) {
 const guidPattern = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/gi;
 const guids = text => (text.match(guidPattern) ?? []).map(id => id.toLowerCase());
 
-export function checkGuids(path, before, after, approved = new Set()) {
+export function checkGuids(path, before, after, approved = new Set(), added) {
   const remaining = new Map();
   for (const id of guids(after)) remaining.set(id, (remaining.get(id) ?? 0) + 1);
   const removed = [];
@@ -31,7 +31,7 @@ export function checkGuids(path, before, after, approved = new Set()) {
   for (const id of removed) {
     requireThat(approved.has(id) || (fixture && !/KillSwitch|isActivated/i.test(before)), `Unexpected GUID removal: ${id}.`);
   }
-  requireThat(![...remaining.values()].some(Boolean), `Unexpected GUID addition in ${path}.`);
+  requireThat(![...remaining].some(([id, count]) => count && (id !== added || count !== 1)), `Unexpected GUID addition in ${path}.`);
   return removed;
 }
 
@@ -40,14 +40,17 @@ function workspaceDiff(repo, state) {
   requireThat(workspace.runId === repo.runId && workspace.codespace === repo.codespace &&
     workspace.repository === repository && workspace.branch === 'main' && /^[a-f0-9]{40}$/.test(workspace.sha),
   'Wrong run, Codespace or base for this graduation.');
+  const suffix = family === 'bug' ? 'fix-ado' : `graduate-${family}`;
   requireThat(state.createPr === true
-    ? /^user\/[a-z][a-z0-9-]*\/graduate-[a-z0-9-]+$/i.test(state.branch) && state.branch.endsWith(`/graduate-${family}-${repo.runId}`)
+    ? /^user\/[a-z][a-z0-9-]*\/[a-z0-9-]+$/i.test(state.branch) && state.branch.endsWith(`/${suffix}-${repo.runId}`)
     : state.createPr === false && state.branch === `${family}-preview/${repo.runId}`, 'Invalid graduation branch for this run.');
   repo.verifyRepo();
   requireThat(repo.branch() === state.branch && repo.head() === workspace.sha, 'Branch or HEAD moved during graduation.');
   requireThat(!repo.git('ls-files', '--others', '--exclude-standard', '-z'), 'Unexpected untracked files.');
   const text = repo.git('diff', ...flags, workspace.sha);
-  requireThat(text && Buffer.byteLength(text) <= contextLimit, 'Expected a bounded, nonempty graduation patch.');
+  const baseline = family === 'bug' && !state.plan.test.added && !state.settled &&
+    (!state.patchHash || state.patchHash === digest(''));
+  requireThat((text || baseline) && Buffer.byteLength(text) <= contextLimit, 'Expected a bounded, nonempty patch.');
   return text;
 }
 
@@ -82,28 +85,32 @@ export function inspectXKiller(repo, state) {
 
 function inspectDiff(repo, state, text) {
   const plan = planOf(state);
-  const { workspace: { sha }, targets } = plan;
+  const { workspace: { sha } } = plan;
   const paths = repo.git('diff', '--name-only', '--no-renames', '-z', sha).split('\0').filter(Boolean);
-  requireThat(paths.length && !repo.git('diff', '--diff-filter=ACRTUXB', '--name-only', sha) &&
+  const filter = family === 'bug' ? '--diff-filter=CDRTUXB' : '--diff-filter=ACRTUXB';
+  requireThat(paths.length && !repo.git('diff', filter, '--name-only', sha) &&
     !/^(?:old mode |new mode |GIT binary patch|deleted file mode 120000)/m.test(text),
-  'Expected only tracked text edits or deletions.');
+  'Unexpected file type, mode or unsupported change.');
   const projectOf = projectsAt(repo, sha);
   const projects = new Map();
   // Test unchanged FoR consumers too, but stage only the actual diff.
-  const affected = family === 'flight' && plan.flight.kind === 'FoR' ? new Set([...paths, ...plan.paths]) : paths;
+  const affected = family === 'flight' && plan.flight.kind === 'FoR' ? new Set([...paths, ...plan.paths]) :
+    family === 'bug' ? new Set([...paths, plan.test.path]) : paths;
   for (const path of affected) {
     requireThat(editable(path), `Unexpected change: ${path}`);
     const project = projectOf(path);
     requireThat(!state.scope || state.scope.includes(project.projectFolder), `Out-of-scope project: ${path}`);
     projects.set(project.packageName, project.projectFolder);
   }
-  const ids = new Set(targets.map(t => t.guid).filter(Boolean));
+  const ids = new Set(family === 'ks' ? plan.targets.map(t => t.guid) : []);
   const removed = new Map();
   for (const section of text.split(/^diff --git /m).slice(1)) {
     const path = section.slice(2, section.indexOf(' b/'));
+    if (family === 'bug' && plan.test.added && path === plan.test.path) continue;
     const lines = section.slice(section.indexOf('\n@@ ')).split('\n');
     const delta = sign => lines.filter(line => line.startsWith(sign)).map(line => line.slice(1)).join('\n');
-    removed.set(path, checkGuids(path, delta('-'), delta('+'), ids));
+    removed.set(path, checkGuids(path, delta('-'), delta('+'), ids,
+      family === 'bug' ? plan.killSwitch.guid.toLowerCase() : undefined));
   }
   checkTargets(repo, state, paths, removed);
   return { text, paths, projects, flags, projectOf };
