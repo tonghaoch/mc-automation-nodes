@@ -12,6 +12,7 @@ function validate(repo, state, exec, final = false) {
   state.paths = patch.paths;
   state.checks = [];
   state.failures = [];
+  if (policy.family === 'flight') state.failures.push(...policy.remainingDeclarations(repo, state.plan));
   if (policy.family === 'bug') {
     delete state.after;
     policy.checkProtection(repo, state);

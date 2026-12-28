@@ -1,7 +1,7 @@
 {
   "name": "McCheckFlightGraduation",
   "display_name": "Check Flight Graduation",
-  "description": "Validate the enabled Flight patch, apply scoped cleanup, record independent findings or verify the final diff.",
+  "description": "Validate the selected ON/OFF behavior, apply scoped cleanup, record independent findings or verify the final diff.",
   "category": "ODSP/Web",
   "python_module": "custom_nodes.mc_odsp_automation_nodes",
   "output_node": false,

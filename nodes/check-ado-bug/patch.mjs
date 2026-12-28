@@ -93,10 +93,9 @@ function inspectDiff(repo, state, text) {
   'Unexpected file type, mode or unsupported change.');
   const projectOf = projectsAt(repo, sha);
   const projects = new Map();
-  // Test unchanged FoR consumers too, but stage only the actual diff.
-  const affected = family === 'flight' && plan.flight.kind === 'FoR' ? new Set([...paths, ...plan.paths]) :
+  const validationPaths = family === 'flight' ? new Set([...paths, ...plan.paths]) :
     family === 'bug' ? new Set([...paths, plan.test.path]) : paths;
-  for (const path of affected) {
+  for (const path of validationPaths) {
     requireThat(editable(path), `Unexpected change: ${path}`);
     const project = projectOf(path);
     requireThat(!state.scope || state.scope.includes(project.projectFolder), `Out-of-scope project: ${path}`);
@@ -138,5 +137,5 @@ export function handoff(state, dir, summary) {
 
 export function assertCurrent(repo, state) {
   requireThat(digest(currentDiff(repo, state)) === state.patchHash,
-    'Patch changed since the last step. Inspect the checkout; do not replay X-Killer.');
+    `Patch changed since the last step. Inspect the checkout; do not replay ${family === 'flight' ? 'the graduation' : 'X-Killer'}.`);
 }

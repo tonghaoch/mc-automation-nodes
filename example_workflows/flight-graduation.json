@@ -1,9 +1,9 @@
 {
   "id": "2a5097fa-6141-4ac4-a862-4446a4271578",
-  "revision": 2,
+  "revision": 3,
   "version": 0.4,
   "last_node_id": 32,
-  "last_link_id": 69,
+  "last_link_id": 71,
   "nodes": [
     {
       "id": 1,
@@ -56,6 +56,8 @@
           "type": "CODESPACE",
           "links": [
             1,
+            2,
+            6,
             11,
             19,
             21,
@@ -99,7 +101,7 @@
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.8",
+        "ver": "v0.0.10",
         "Node name for S&R": "McSyncOdspWeb"
       },
       "inputs": [
@@ -180,7 +182,7 @@
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.8",
+        "ver": "v0.0.10",
         "Node name for S&R": "McPrepareOdspWebDependencies"
       },
       "inputs": [
@@ -207,18 +209,249 @@
       "widgets_values": []
     },
     {
+      "id": 3,
+      "type": "McFlightRequest",
+      "title": "Graduate Flight: FoR number or ECS key",
+      "pos": [
+        770,
+        60
+      ],
+      "size": [
+        390,
+        250
+      ],
+      "order": 3,
+      "mode": 0,
+      "flags": {},
+      "properties": {
+        "aux_id": "tonghaoch/mc-automation-nodes",
+        "ver": "v0.0.10",
+        "Node name for S&R": "McFlightRequest"
+      },
+      "inputs": [
+        {
+          "name": "codespace",
+          "type": "CODESPACE",
+          "link": 2
+        },
+        {
+          "name": "workspace",
+          "type": "*",
+          "link": 20
+        },
+        {
+          "name": "flight",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "flight"
+          }
+        },
+        {
+          "name": "graduate_to",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "graduate_to"
+          }
+        },
+        {
+          "name": "create_pr",
+          "type": "BOOLEAN",
+          "link": 71,
+          "widget": {
+            "name": "create_pr"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "request",
+          "type": "*",
+          "links": [
+            12
+          ]
+        },
+        {
+          "name": "code",
+          "type": "REPOSITORY",
+          "links": [
+            70
+          ]
+        },
+        {
+          "name": "files",
+          "type": "FILE",
+          "links": [
+            4
+          ]
+        },
+        {
+          "name": "summary",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "",
+        "Choose ON or OFF",
+        false
+      ]
+    },
+    {
+      "id": 4,
+      "type": "FactoryLoadSkill",
+      "title": "Local Flight search and graduation rules",
+      "pos": [
+        770,
+        430
+      ],
+      "size": [
+        400,
+        130
+      ],
+      "order": 4,
+      "mode": 0,
+      "flags": {},
+      "properties": {
+        "cnr_id": "factory-core",
+        "Node name for S&R": "FactoryLoadSkill"
+      },
+      "inputs": [
+        {
+          "name": "skill",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "skill"
+          }
+        },
+        {
+          "name": "skills",
+          "type": "SKILLS",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "SKILLS",
+          "type": "SKILLS",
+          "links": [
+            5
+          ]
+        }
+      ],
+      "widgets_values": [
+        "tonghaoch/mc-automation-nodes/flight-graduate"
+      ]
+    },
+    {
+      "id": 5,
+      "type": "FactoryAgent",
+      "title": "Search local code and graduate Flight",
+      "pos": [
+        1210,
+        40
+      ],
+      "size": [
+        370,
+        360
+      ],
+      "order": 5,
+      "mode": 0,
+      "flags": {},
+      "properties": {
+        "cnr_id": "factory-core",
+        "Node name for S&R": "FactoryAgent"
+      },
+      "inputs": [
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "prompt"
+          }
+        },
+        {
+          "name": "code",
+          "type": "REPOSITORY,PULL_REQUEST",
+          "link": 70
+        },
+        {
+          "name": "files",
+          "type": "FILE",
+          "link": 4
+        },
+        {
+          "name": "skills",
+          "type": "SKILLS",
+          "link": 5
+        },
+        {
+          "name": "codespace",
+          "type": "CODESPACE",
+          "link": 6
+        },
+        {
+          "name": "wait_for_reply",
+          "type": "BOOLEAN",
+          "link": null,
+          "widget": {
+            "name": "wait_for_reply"
+          }
+        },
+        {
+          "name": "model",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "model"
+          }
+        },
+        {
+          "name": "reasoning_effort",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "reasoning_effort"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "answer",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "new_files",
+          "type": "FILE",
+          "links": [
+            13
+          ]
+        }
+      ],
+      "widgets_values": [
+        "Use flight-graduate on flight-request.json and the pinned code checkout. Return one proposal in new_files. Never skip, publish or change rollout.",
+        false,
+        "gpt-6.3-astra",
+        "medium"
+      ]
+    },
+    {
       "id": 7,
       "type": "PrimitiveBoolean",
       "title": "Publish verified ADO draft",
       "pos": [
-        360,
-        -120
+        770,
+        -140
       ],
       "size": [
         320,
         100
       ],
-      "order": 3,
+      "order": 6,
       "mode": 0,
       "flags": {},
       "properties": {
@@ -241,7 +474,8 @@
           "type": "BOOLEAN",
           "links": [
             15,
-            65
+            65,
+            71
           ]
         }
       ],
@@ -252,21 +486,21 @@
     {
       "id": 10,
       "type": "McExecuteFlight",
-      "title": "Graduate Flight: FoR number or ECS name",
+      "title": "Verify and apply Flight edits",
       "pos": [
-        770,
+        1640,
         80
       ],
       "size": [
         360,
         220
       ],
-      "order": 4,
+      "order": 7,
       "mode": 0,
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.8",
+        "ver": "v0.0.10",
         "Node name for S&R": "McExecuteFlight"
       },
       "inputs": [
@@ -276,17 +510,14 @@
           "link": 11
         },
         {
-          "name": "workspace",
+          "name": "request",
           "type": "*",
-          "link": 20
+          "link": 12
         },
         {
-          "name": "flight",
-          "type": "STRING",
-          "link": null,
-          "widget": {
-            "name": "flight"
-          }
+          "name": "response",
+          "type": "FILE",
+          "link": 13
         },
         {
           "name": "create_pr",
@@ -319,7 +550,6 @@
         }
       ],
       "widgets_values": [
-        "",
         false
       ]
     },
@@ -328,14 +558,14 @@
       "type": "FactoryLoadSkill",
       "title": "Cleanup and repair rules",
       "pos": [
-        1170,
+        2040,
         -430
       ],
       "size": [
         400,
         130
       ],
-      "order": 5,
+      "order": 8,
       "mode": 0,
       "flags": {},
       "properties": {
@@ -377,14 +607,14 @@
       "type": "FactoryLoadSkill",
       "title": "Independent review rules",
       "pos": [
-        1170,
+        2040,
         640
       ],
       "size": [
         400,
         130
       ],
-      "order": 6,
+      "order": 9,
       "mode": 0,
       "flags": {},
       "properties": {
@@ -426,19 +656,19 @@
       "type": "McCheckFlightGraduation",
       "title": "Collect build, lint and test diagnostics",
       "pos": [
-        1200,
+        2070,
         80
       ],
       "size": [
         360,
         220
       ],
-      "order": 7,
+      "order": 10,
       "mode": 0,
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.8",
+        "ver": "v0.0.10",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -490,14 +720,14 @@
       "type": "FactoryAgent",
       "title": "Cleanup and repair 1",
       "pos": [
-        1640,
+        2510,
         -50
       ],
       "size": [
         370,
         360
       ],
-      "order": 8,
+      "order": 11,
       "mode": 0,
       "flags": {},
       "properties": {
@@ -584,19 +814,19 @@
       "type": "McCheckFlightGraduation",
       "title": "Apply and validate 1",
       "pos": [
-        2075,
+        2945,
         80
       ],
       "size": [
         360,
         220
       ],
-      "order": 9,
+      "order": 12,
       "mode": 0,
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.8",
+        "ver": "v0.0.10",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -648,14 +878,14 @@
       "type": "FactoryAgent",
       "title": "Independent review 1",
       "pos": [
-        2490,
+        3360,
         275
       ],
       "size": [
         370,
         360
       ],
-      "order": 10,
+      "order": 13,
       "mode": 0,
       "flags": {},
       "properties": {
@@ -742,19 +972,19 @@
       "type": "McCheckFlightGraduation",
       "title": "Record findings 1",
       "pos": [
-        2920,
+        3790,
         80
       ],
       "size": [
         360,
         220
       ],
-      "order": 11,
+      "order": 14,
       "mode": 0,
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.8",
+        "ver": "v0.0.10",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -806,14 +1036,14 @@
       "type": "FactoryAgent",
       "title": "Cleanup and repair 2",
       "pos": [
-        3340,
+        4210,
         -50
       ],
       "size": [
         370,
         360
       ],
-      "order": 12,
+      "order": 15,
       "mode": 0,
       "flags": {},
       "properties": {
@@ -900,19 +1130,19 @@
       "type": "McCheckFlightGraduation",
       "title": "Apply and validate 2",
       "pos": [
-        3775,
+        4645,
         80
       ],
       "size": [
         360,
         220
       ],
-      "order": 13,
+      "order": 16,
       "mode": 0,
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.8",
+        "ver": "v0.0.10",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -964,14 +1194,14 @@
       "type": "FactoryAgent",
       "title": "Independent review 2",
       "pos": [
-        4190,
+        5060,
         275
       ],
       "size": [
         370,
         360
       ],
-      "order": 14,
+      "order": 17,
       "mode": 0,
       "flags": {},
       "properties": {
@@ -1058,19 +1288,19 @@
       "type": "McCheckFlightGraduation",
       "title": "Record findings 2",
       "pos": [
-        4620,
+        5490,
         80
       ],
       "size": [
         360,
         220
       ],
-      "order": 15,
+      "order": 18,
       "mode": 0,
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.8",
+        "ver": "v0.0.10",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -1122,14 +1352,14 @@
       "type": "FactoryAgent",
       "title": "Cleanup and repair 3",
       "pos": [
-        5040,
+        5910,
         -50
       ],
       "size": [
         370,
         360
       ],
-      "order": 16,
+      "order": 19,
       "mode": 0,
       "flags": {},
       "properties": {
@@ -1216,19 +1446,19 @@
       "type": "McCheckFlightGraduation",
       "title": "Apply and validate 3",
       "pos": [
-        5475,
+        6345,
         80
       ],
       "size": [
         360,
         220
       ],
-      "order": 17,
+      "order": 20,
       "mode": 0,
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.8",
+        "ver": "v0.0.10",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -1280,14 +1510,14 @@
       "type": "FactoryAgent",
       "title": "Independent review 3",
       "pos": [
-        5890,
+        6760,
         275
       ],
       "size": [
         370,
         360
       ],
-      "order": 18,
+      "order": 21,
       "mode": 0,
       "flags": {},
       "properties": {
@@ -1374,19 +1604,19 @@
       "type": "McCheckFlightGraduation",
       "title": "Record findings 3",
       "pos": [
-        6320,
+        7190,
         80
       ],
       "size": [
         360,
         220
       ],
-      "order": 19,
+      "order": 22,
       "mode": 0,
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.8",
+        "ver": "v0.0.10",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -1437,19 +1667,19 @@
       "type": "McCheckFlightGraduation",
       "title": "Final validation",
       "pos": [
-        6740,
+        7610,
         80
       ],
       "size": [
         360,
         220
       ],
-      "order": 20,
+      "order": 23,
       "mode": 0,
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.8",
+        "ver": "v0.0.10",
         "Node name for S&R": "McCheckFlightGraduation"
       },
       "inputs": [
@@ -1500,19 +1730,19 @@
       "type": "McPublishFlightGraduation",
       "title": "Deliver verified patch or ADO draft",
       "pos": [
-        7180,
+        8050,
         80
       ],
       "size": [
         360,
         220
       ],
-      "order": 21,
+      "order": 24,
       "mode": 0,
       "flags": {},
       "properties": {
         "aux_id": "tonghaoch/mc-automation-nodes",
-        "ver": "v0.0.8",
+        "ver": "v0.0.10",
         "Node name for S&R": "McPublishFlightGraduation"
       },
       "inputs": [
@@ -1584,14 +1814,14 @@
       "type": "PreviewAny",
       "title": "Validation results",
       "pos": [
-        7630,
+        8500,
         270
       ],
       "size": [
         500,
         390
       ],
-      "order": 22,
+      "order": 25,
       "mode": 0,
       "flags": {},
       "properties": {
@@ -1619,14 +1849,14 @@
       "type": "PreviewAny",
       "title": "Draft URL or local branch",
       "pos": [
-        7630,
+        8500,
         0
       ],
       "size": [
         500,
         200
       ],
-      "order": 23,
+      "order": 26,
       "mode": 0,
       "flags": {},
       "properties": {
@@ -1654,14 +1884,14 @@
       "type": "PreviewAny",
       "title": "Review patch",
       "pos": [
-        7630,
+        8500,
         730
       ],
       "size": [
         500,
         260
       ],
-      "order": 24,
+      "order": 27,
       "mode": 0,
       "flags": {},
       "properties": {
@@ -1689,14 +1919,14 @@
       "type": "PreviewAny",
       "title": "Verification and cleanup evidence",
       "pos": [
-        8180,
+        9050,
         270
       ],
       "size": [
         500,
         390
       ],
-      "order": 25,
+      "order": 28,
       "mode": 0,
       "flags": {},
       "properties": {
@@ -1730,6 +1960,14 @@
       "CODESPACE"
     ],
     [
+      2,
+      1,
+      0,
+      3,
+      0,
+      "CODESPACE"
+    ],
+    [
       3,
       2,
       0,
@@ -1738,12 +1976,44 @@
       "*"
     ],
     [
+      4,
+      3,
+      2,
+      5,
+      2,
+      "FILE"
+    ],
+    [
+      5,
+      4,
+      0,
+      5,
+      3,
+      "SKILLS"
+    ],
+    [
+      6,
+      1,
+      0,
+      5,
+      4,
+      "CODESPACE"
+    ],
+    [
       11,
       1,
       0,
       10,
       0,
       "CODESPACE"
+    ],
+    [
+      12,
+      3,
+      0,
+      10,
+      1,
+      "*"
     ],
     [
       15,
@@ -1760,6 +2030,14 @@
       14,
       0,
       "CODESPACE"
+    ],
+    [
+      20,
+      14,
+      0,
+      3,
+      1,
+      "*"
     ],
     [
       21,
@@ -2138,12 +2416,12 @@
       "FILE"
     ],
     [
-      20,
-      14,
-      0,
-      10,
+      13,
+      5,
       1,
-      "*"
+      10,
+      2,
+      "FILE"
     ],
     [
       63,
@@ -2152,6 +2430,22 @@
       31,
       2,
       "*"
+    ],
+    [
+      70,
+      3,
+      1,
+      5,
+      1,
+      "REPOSITORY"
+    ],
+    [
+      71,
+      7,
+      0,
+      3,
+      4,
+      "BOOLEAN"
     ]
   ],
   "groups": [],

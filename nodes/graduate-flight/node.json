@@ -1,17 +1,14 @@
 {
   "name": "McExecuteFlight",
-  "display_name": "Graduate Flight",
-  "description": "Run Flight-Killer once for one FoR number or enable one exact ECS key. Run changes the local checkout without a separate approval.",
+  "display_name": "Apply Flight graduation",
+  "description": "Check the Agent's proposed replacements against the requested commit, boolean gates and ON/OFF choice before applying a local patch.",
   "category": "ODSP/Web",
   "python_module": "custom_nodes.mc_odsp_automation_nodes",
   "output_node": false,
   "inputs": {
     "codespace": { "name": "codespace", "type": "CODESPACE" },
-    "workspace": { "name": "workspace", "type": "*" },
-    "flight": {
-      "name": "flight", "type": "STRING", "default": "",
-      "tooltip": "One FoR ExpFeature number or exact ECS client name. Verify rollout readiness before Run. Agents receive scoped source and diagnostics after graduation."
-    },
+    "request": { "name": "request", "type": "*" },
+    "response": { "name": "response", "type": "FILE" },
     "create_pr": { "name": "create_pr", "type": "BOOLEAN", "default": false }
   },
   "outputs": [

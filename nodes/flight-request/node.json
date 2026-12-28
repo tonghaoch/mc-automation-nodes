@@ -1,0 +1,27 @@
+{
+  "name": "McFlightRequest",
+  "display_name": "Graduate Flight",
+  "description": "Select one FoR number or exact ECS key and the behavior to keep. Run allows local source edits, not changes to rollout settings.",
+  "category": "ODSP/Web",
+  "python_module": "custom_nodes.mc_odsp_automation_nodes",
+  "output_node": false,
+  "inputs": {
+    "codespace": { "name": "codespace", "type": "CODESPACE" },
+    "workspace": { "name": "workspace", "type": "*" },
+    "flight": { "name": "flight", "type": "STRING", "default": "", "tooltip": "One FoR ExpFeature number or case-sensitive ECS key. The Agent searches a checkout of this commit." },
+    "graduate_to": { "name": "graduate_to", "type": "COMBO", "options": ["Choose ON or OFF", "ON", "OFF"], "default": "Choose ON or OFF", "tooltip": "ON keeps the enabled behavior. OFF keeps the disabled behavior. Verify rollout readiness before Run." },
+    "create_pr": { "name": "create_pr", "type": "BOOLEAN", "default": false }
+  },
+  "outputs": [
+    { "index": 0, "name": "request", "type": "*", "is_list": false },
+    { "index": 1, "name": "code", "type": "REPOSITORY", "is_list": false },
+    { "index": 2, "name": "files", "type": "FILE", "is_list": false },
+    { "index": 3, "name": "summary", "type": "STRING", "is_list": false }
+  ],
+  "hidden": {
+    "factory": {
+      "kind": "program", "effects": "reads", "minutes": 10,
+      "command": ["flock", "-n", "-E", "75", "/workspaces/odsp-web/.git", "node", "main.mjs"]
+    }
+  }
+}

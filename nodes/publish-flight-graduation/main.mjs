@@ -44,14 +44,16 @@ export async function finish(repo, inputs, dir = process.env.TMPDIR, ado) {
       repo.git('switch', 'main');
       repo.clean('main', sha);
     }
+    const outcome = draft ? `Draft: ${draft.url}` : `Patch only. Review the uncommitted changes on ${branch}.`;
     return {
       pr_url: draft?.url ?? '',
       validation_results: { sha, branch, checks, paths: patch.paths, patchHash, omitted: state.omitted, head: draft?.head ?? sha,
+        ...family === 'flight' && { flight: plan.flight, graduate_to: plan.direction },
         ...family === 'bug' && { bug: plan.bug.url, revision: plan.bug.rev, analysis: plan.analysis,
           before: plan.before, after: state.after, killSwitch: plan.killSwitch, browser: 'not performed' },
         history: history.map(r => ({ round: r.round, edits: r.edits.length, failures: r.failures.length,
           findings: r.findings.length, passThrough: r.passThrough })) },
-      summary: draft ? `Draft: ${draft.url}` : `Patch only. Review the uncommitted changes on ${branch}.`,
+      summary: family === 'flight' ? `${policy.flightSummary(plan)} ${outcome}` : outcome,
       patch: { path, mediaType: 'text/plain' },
       evidence: { path: evidence, mediaType: 'application/json' }
     };

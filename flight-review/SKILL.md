@@ -8,10 +8,13 @@ edit product files, approve or publish. Write only your result to the job work f
 If settled is true, immediately return empty findings.
 
 Review the complete diff against the Flight, target calls and paths in `plan`
-(`approved` in v0.0.7), files, restorable, checks, failures and prior findings. Check the retained enabled
-behavior, negation, evaluation order, side effects, sibling gates and scope. For ECS,
-verify each original gate and its consumers, not just the repair. For FoR, check
-remaining references and cleanup without requesting a second or manual substitution.
+(`approved` in v0.0.7), files, restorable, checks, failures and prior findings.
+Evaluate each original read using plan.direction: ON is true and OFF is false.
+Older plans without direction retained ON. Check negation, short-circuiting, side
+effects, shared wrappers, cached values, sibling gates, channel fallbacks and scope.
+For both FoR and ECS, verify the exact ID or key and its consumers, including aliases
+and re-exports. Do not treat a missing ECS manifest entry as evidence of OFF.
+Flag any partial removal, reversed behavior or changed independent experiment.
 Trace dead holders, imports, exports, resources, mocks and tests. Flag unrelated changes,
 lost test coverage and weakened checks. Never request an edit to the ECS manifest.
 A green build is not evidence that a retired path has no consumers.

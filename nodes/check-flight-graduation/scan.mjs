@@ -1,23 +1,11 @@
 import { parser, projectsAt, requireThat } from './workspace.mjs';
+import { bindings, matchesLiteral, pinnedSourceChecker, sourceFile } from './bindings.mjs';
 
-export const registry = 'odsp-common/ecs-flight/src/EcsClientFlights.json';
 export const pathLimit = 256;
-const fixture = /(?:^|\/)(?:__(?:tests|mocks|fixtures)__|tests?|mocks?|fixtures)(?:\/|$)|\.(?:test|spec|d)\.tsx?$/i;
-
-export function identify(input, manifest) {
-  requireThat(typeof input === 'string' && input.trim() && input.length <= 256 && !/[\x00-\x1f,;]/.test(input),
-    'Enter one FoR ExpFeature number or exact ECS flight name.');
-  const id = input.trim();
-  requireThat(manifest && typeof manifest === 'object' && !Array.isArray(manifest), 'Invalid ECS client flight registry.');
-  if (/^\d+$/.test(id)) {
-    requireThat(!Object.hasOwn(manifest, id), 'Ambiguous numeric ECS name and FoR number.');
-    requireThat(!id.startsWith('0') && Number.isSafeInteger(Number(id)), 'Expected a positive FoR number without leading zeros.');
-    return { kind: 'FoR', id };
-  }
-  requireThat(Object.hasOwn(manifest, id) && Number.isSafeInteger(manifest[id]) && manifest[id] >= 0,
-    `Not an exact ECS name in ${registry}. Check spelling and case.`);
-  return { kind: 'ECS', id };
-}
+const fixture = /(?:^|\/)(?:__(?:tests|mocks|fixtures)__|tests?|mocks?|fixtures|integration-tests|functional-tests|playwright)(?:\/|$)|\.(?:test|spec|mock|stories|d)\.tsx?$/i;
+const control = /flight|feature|enabled|experiment|variant|activated|flag|setting/i;
+const position = node => node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1;
+const location = node => `${node.getSourceFile().fileName}:${position(node)}`;
 
 function booleanUse(ts, node, blocks) {
   const k = ts.SyntaxKind;
@@ -59,208 +47,269 @@ function booleanUse(ts, node, blocks) {
   return { inverted, name: local ? null : name, slot: [...scope, name].join('.') };
 }
 
-function reportedName(ts, call) {
-  const ret = ts.findAncestor(call, ts.isReturnStatement);
-  const fn = ret && ts.findAncestor(ret, ts.isFunctionDeclaration);
-  return fn && ts.isSourceFile(fn.parent) ? fn.name?.text ?? null : null;
+function holder(ts, node, flight) {
+  if (!matchesLiteral(ts, node, flight)) return false;
+  const parent = ts.findAncestor(node.parent, p => !ts.isOuterExpression(p));
+  if (!parent || !ts.isPropertyAssignment(parent)) return parent && (ts.isVariableDeclaration(parent) || ts.isEnumMember(parent));
+  if (parent.name.text === 'name' && flight.kind === 'ECS') return parent.parent.properties.some(p => p.name?.text === 'index');
+  return parent.name.text === (flight.kind === 'ECS' ? 'ODBECS' : 'ODB');
 }
 
-export function analyze(ts, path, text, flight) {
-  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-  requireThat(!file.parseDiagnostics.length, `Cannot parse ${path}. Flight analysis incomplete.`);
-  const options = { noLib: true, noResolve: true, types: [], target: ts.ScriptTarget.Latest };
-  const host = ts.createCompilerHost(options);
-  host.getSourceFile = name => name === path ? file : undefined;
-  host.fileExists = () => false;
-  const checker = ts.createProgram([path], options, host).getTypeChecker();
-  const printer = ts.createPrinter({ removeComments: true });
-  const targets = [], controls = [], results = new Map();
-  const blocks = new Map();
-  const constants = new Set(), used = new Set(), args = new Set();
-  const ecs = flight.kind === 'ECS';
-  const method = ecs ? 'isEcsFlightEnabled' : 'isEnabled';
-  function literal(node) {
-    if (!node) return false;
-    const value = ts.skipOuterExpressions(node);
-    return (ecs ? ts.isStringLiteralLike(value) : ts.isNumericLiteral(value)) && value.text === flight.id;
+export function remainingHolder(ts, path, text, flight) {
+  function visit(node) {
+    return holder(ts, node, flight) ? location(node) : ts.forEachChild(node, visit);
   }
-  function declaration(node) {
-    const declarations = checker.getSymbolAtLocation(node)?.declarations;
-    return declarations?.length === 1 ? declarations[0] : undefined;
+  return visit(sourceFile(ts, path, text));
+}
+
+export function analyze(ts, files, flight, projectOf, direction) {
+  const { resolve, reader, method, declaration, dynamicLookup, passive, pairedRead } =
+    bindings(ts, pinnedSourceChecker(ts, files, projectOf), flight);
+  const targets = new Map(), paths = new Set(), channels = new Set(), exports = new Set();
+  const blocks = new Map(), candidates = new Set(), used = new Set(), descriptors = new Set();
+  function verifyDeclaration(decl) {
+    const variable = ts.isVariableDeclaration(decl) ? decl : ts.findAncestor(decl, ts.isVariableDeclaration);
+    requireThat(!variable || (variable.parent.flags & ts.NodeFlags.Const), `Unsupported mutable Flight at ${location(decl)}.`);
+    if (ts.isPropertyDeclaration(decl)) requireThat(decl.modifiers?.some(m => m.kind === ts.SyntaxKind.ReadonlyKeyword),
+      `Unsupported mutable field at ${location(decl)}.`);
+    if (ts.isEnumMember(decl)) requireThat(decl.parent.members.every(m => m.initializer),
+      `Unsupported implicit Flight enum at ${location(decl)}.`);
+    paths.add(decl.getSourceFile().fileName);
   }
-  function imported(node) {
-    const spec = declaration(node);
-    if (!spec || !ts.isImportSpecifier(spec) || spec.isTypeOnly || spec.parent.parent.isTypeOnly) return;
-    return { name: (spec.propertyName ?? spec.name).text, from: spec.parent.parent.parent.moduleSpecifier.text };
+  function containsTarget(node) {
+    if (ts.isCallExpression(node) || ts.isFunctionLike(node)) return false;
+    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) return false;
+    if (ts.isPropertyAssignment(node) && ['ODC', 'ECS', 'OneDrive', 'Fallback'].includes(node.name.text)) return false;
+    return !!resolve(node) || dynamicLookup(node) || ts.forEachChild(node, containsTarget);
+  }
+  function record(node, mode, after) {
+    if (targets.has(node)) return;
+    requireThat(targets.size < 64, 'More than 64 Flight substitutions. Review the scope manually.');
+    const path = node.getSourceFile().fileName;
+    const evidence = node.getText();
+    requireThat(evidence.length <= 2048, `Review unusually long call at ${location(node)}.`);
+    const { name, slot, inverted } = booleanUse(ts, node, blocks);
+    paths.add(path);
+    targets.set(node, { path, line: position(node), start: node.getStart(), end: node.end, evidence, mode,
+      ...after && { after },
+      ...ts.isCallExpression(node) && { reader: node.expression.getText() },
+      name: name ?? null, ...slot ? { slot, inverted } : {} });
+  }
+  function inspectCall(call) {
+    const [arg, snapshot, options] = call.arguments;
+    if (!arg) return;
+    const pair = pairedRead(call, direction);
+    const value = pair?.target ?? resolve(arg);
+    const { name, receiver } = method(call);
+    const looksLikeGate = control.test(name ?? call.expression.getText());
+    const problem = `Ambiguous or unsupported ${flight.kind} gate at ${location(call)}.`;
+    if (!value) {
+      if (looksLikeGate && call.arguments.some(containsTarget)) throw new Error(problem);
+      return;
+    }
+    const kind = pair ? 'paired' : reader(call, value.type);
+    if (!kind && !looksLikeGate && flight.kind === 'FoR' && value.type === 'literal' && !value.chain.length &&
+        !declaration(call.expression)) return;
+    const switcher = kind === 'switcher' && call.arguments.length === 3 && ts.isObjectLiteralExpression(options) &&
+      options.properties.every(p => ts.isPropertyAssignment(p) && ['experimentFlightId', 'logTag', 'killSwitch'].includes(p.name.text));
+    requireThat(kind && !call.questionDotToken && !call.expression.questionDotToken && passive(arg) &&
+      (!receiver || passive(receiver)) && (pair || switcher || call.arguments.length === 1 ||
+        ((kind === 'snapshot' || kind === 'switcher') && call.arguments.length === 2 && passive(snapshot))), problem);
+    channels.add(kind === 'video' ? 'Video Hub' : flight.kind);
+    paths.add(call.getSourceFile().fileName);
+    for (const decl of value.chain) verifyDeclaration(decl);
+    used.add(value.origin);
+    if (value.object) {
+      requireThat(passive(value.object), problem);
+      const fields = value.object.properties.map(p => p.name.text);
+      requireThat(new Set(fields).size === fields.length, problem);
+      if (value.type === 'indexed') {
+        const index = value.object.properties.find(p => p.name.text === 'index')?.initializer;
+        requireThat(fields.length === 2 && index && ts.isNumericLiteral(index) && Number(index.text) === flight.index,
+          `Cannot confirm ECS index for ${flight.id} at ${location(call)}.`);
+      } else {
+        const siblings = fields.filter(f => f !== value.prop.name.text);
+        if (flight.kind === 'FoR' && (siblings.length || switcher)) {
+          requireThat(siblings.every(f => ['ODC', 'ECS', 'OneDrive', 'Fallback'].includes(f)), problem);
+          record(value.prop.initializer, 'field');
+          return;
+        }
+        requireThat(siblings.every(f => f === 'Fallback'), problem);
+        if (value.chain.length) descriptors.add(`${value.prop.getSourceFile().fileName}:${value.prop.getText()}`);
+      }
+    }
+    record(call, pair ? 'paired' : kind === 'factory' ? 'factory' : 'boolean', pair?.after);
   }
   function visit(node) {
     if (ts.isBlock(node) || ts.isCaseBlock(node) || ts.isForStatement(node)) blocks.set(node, blocks.size);
-    if ((ts.isVariableDeclaration(node) || ts.isEnumMember(node)) && literal(node.initializer)) constants.add(node);
+    if (ts.isPropertyAssignment(node) && node.name.text === 'id' && resolve(node.initializer) &&
+        node.parent.properties.some(p => p.name?.text === 'switchType' &&
+          p.initializer?.text === (flight.kind === 'ECS' ? 'ecsFlight' : 'flight'))) {
+      throw new Error(`Unsupported data-driven Flight condition at ${location(node)}.`);
+    }
+    if (flight.kind === 'ECS' && (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
+        node.expression.name?.text === 'EcsClientFlightInfo' &&
+        (node.name?.text === flight.id || (node.argumentExpression && resolve(node.argumentExpression)))) {
+      throw new Error(`Unsupported raw ECS index use at ${location(node)}.`);
+    }
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+        node.operatorToken.kind <= ts.SyntaxKind.LastAssignment && (resolve(node.left) || dynamicLookup(node.left) ||
+          ((ts.isPropertyAccessExpression(node.left) || ts.isElementAccessExpression(node.left)) && resolve(node.left.expression)))) {
+      throw new Error(`Unsupported mutation of a Flight value at ${location(node)}.`);
+    }
     if (ts.isCallExpression(node)) inspectCall(node);
+    if (holder(ts, node, flight)) candidates.add(node);
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) &&
+        node.parent.parent.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword) && resolve(node.initializer)) {
+      exports.add(node.name.text);
+    }
+    if (ts.isEnumMember(node) && resolve(node.initializer) &&
+        node.parent.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)) exports.add(node.name.text);
+    if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) &&
+        !['ODB', 'ODBECS', 'ECS', 'ODC', 'name', 'index'].includes(node.name.text) && resolve(node.initializer)) {
+      const holder = ts.findAncestor(node.parent, ts.isVariableDeclaration);
+      if (holder?.initializer && ts.skipOuterExpressions(holder.initializer) === node.parent &&
+          holder.parent.parent.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)) exports.add(node.name.text);
+    }
+    if (ts.isExportSpecifier(node) && resolve(node.propertyName ?? node.name)) {
+      exports.add(node.name.text);
+      paths.add(node.getSourceFile().fileName);
+    }
+    ts.forEachChild(node, visit);
+  }
+  for (const file of files.values()) {
+    blocks.clear();
+    visit(file);
+  }
+  requireThat(channels.size <= 1 && !(flight.registered && channels.has('Video Hub')),
+    'Ambiguous ECS key across providers. Resolve the source before graduation.');
+  const unresolved = [...candidates].filter(origin => !used.has(origin)).map(location);
+  const holders = new Set();
+  for (const origin of candidates) {
+    if (!ts.findAncestor(origin, node => targets.has(node))) holders.add(origin.getSourceFile().fileName);
+  }
+  return { targets: [...targets.values()], paths, exports, unresolved, holders: [...holders].sort(), descriptors: [...descriptors] };
+}
+
+export function controlFacts(ts, path, text, { flight, targets, descriptors = [] }) {
+  const file = sourceFile(ts, path, text);
+  const checker = pinnedSourceChecker(ts, new Map([[path, file]]));
+  const { method, declaration, resolve } = bindings(ts, checker, flight);
+  const printer = ts.createPrinter({ removeComments: true });
+  const print = node => node && printer.printNode(ts.EmitHint.Expression, node, file);
+  const blocks = new Map(), results = new Map(), controls = [];
+  let references = 0;
+  function visit(node) {
+    if (ts.isBlock(node) || ts.isCaseBlock(node) || ts.isForStatement(node)) blocks.set(node, blocks.size);
+    if (!fixture.test(path) && matchesLiteral(ts, node, flight)) references++;
+    if (ts.isPropertyAssignment(node) && ['ODB', 'ODBECS', 'ODC', 'ECS', 'OneDrive', 'serviceSetting'].includes(node.name.text)) {
+      const target = node.name.text === (flight.kind === 'ECS' ? 'ODBECS' : 'ODB') && resolve(node.initializer);
+      if (!target && !descriptors.includes(`${path}:${node.getText()}`)) controls.push([node.name.text, print(node.initializer)]);
+    }
     if (node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword) {
       const { slot, inverted } = booleanUse(ts, node, blocks);
       if (slot) results.set(slot, (node.kind === ts.SyntaxKind.TrueKeyword) !== inverted);
     }
-    if (node.parent && ts.isCallExpression(node.parent) && literal(node) && !args.has(node) && !fixture.test(path) &&
-        (ecs || node.parent.expression.getText(file).includes('isEnabled'))) {
-      throw new Error(`Unsupported ${flight.kind} call in ${path}. Review indirect references manually.`);
+    if (ts.isCallExpression(node)) {
+      const { name, spec } = method(node);
+      const targetWrapper = !node.arguments.length && targets.some(t => t.name && t.name === name);
+      if (!targetWrapper && (control.test(name ?? '') || targets.some(t => t.path === path && t.reader === node.expression.getText()))) {
+        const value = node.arguments.length && ts.skipOuterExpressions(node.arguments[0]);
+        controls.push([spec, booleanUse(ts, node, blocks).inverted, print(node), value && print(declaration(value)?.initializer)]);
+      }
     }
     ts.forEachChild(node, visit);
   }
-  function inspectCall(call) {
-    const expr = call.expression;
-    const member = ts.isPropertyAccessExpression(expr);
-    if (!member && !ts.isIdentifier(expr)) return;
-    const binding = imported(member ? expr.expression : expr);
-    const methodName = member ? expr.name.text : binding?.name ?? expr.text;
-    const [arg] = call.arguments;
-    if (!arg || !['isEnabled', 'isFeatureEnabled', 'isEcsFlightEnabled', 'isActivated', 'getEcsExperimentVariant'].includes(methodName)) return;
-    const value = ts.skipOuterExpressions(arg);
-    const odb = !ecs && methodName === 'isFeatureEnabled' && ts.isObjectLiteralExpression(value) &&
-      value.properties.find(p => ts.isPropertyAssignment(p) && p.name.text === 'ODB' && literal(p.initializer));
-    const decl = ts.isIdentifier(value) || ts.isPropertyAccessExpression(value) ? declaration(value) : undefined;
-    const init = decl && (ts.isVariableDeclaration(decl) || ts.isEnumMember(decl)) ? decl.initializer : undefined;
-    if (!odb && (methodName !== method || !(literal(arg) || literal(init)))) {
-      if (methodName === method && !ts.isLiteralExpression(value) && arg.getText(file).includes(flight.id)) {
-        throw new Error(`Unsupported ${method} argument in ${path}.`);
-      }
-      controls.push([binding, booleanUse(ts, call, blocks).inverted, printer.printNode(ts.EmitHint.Expression, call, file),
-        init && printer.printNode(ts.EmitHint.Expression, init, file)]);
-      return;
-    }
-    const source = odb ? member && binding?.from === '@msinternal/utilities-features' &&
-      binding.name === 'FeatureOverrides' && value.properties.length === 1 : member
-      ? binding?.from === '@microsoft/sp-core-library' && binding.name === '_SPFlight'
-      : ecs && binding?.from === '@msinternal/ecs-flight';
-    const line = file.getLineAndCharacterOfPosition(call.getStart(file)).line + 1;
-    requireThat(source && !call.questionDotToken && !expr.questionDotToken && call.arguments.length === 1 &&
-      (!member || ts.isIdentifier(expr.expression)), `Ambiguous or unsupported ${method} binding at ${path}:${line}.`);
-    if (init) {
-      const local = ecs ? ts.isIdentifier(value) && ts.isVariableDeclaration(decl) &&
-        (decl.parent.flags & ts.NodeFlags.Const) && !decl.parent.parent.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)
-        : ts.isPropertyAccessExpression(arg) && ts.isEnumMember(decl) && ts.isNumericLiteral(init) &&
-          ts.isSourceFile(decl.parent.parent) && !decl.parent.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword) &&
-          decl.parent.members.every(m => m.initializer);
-      requireThat(local, `Unsupported Flight constant at ${path}:${line}.`);
-      used.add(decl);
-    } else if (!ecs && !odb) {
-      requireThat(arg.getText(file) === flight.id, `Unsupported FoR literal at ${path}:${line}.`);
-    }
-    args.add(arg);
-    args.add(value);
-    const evidence = call.getText(file);
-    requireThat(evidence.length <= 2048, `Review unusually long call at ${path}:${line}.`);
-    const { name, slot, inverted } = booleanUse(ts, call, blocks);
-    targets.push({ path, line, start: call.getStart(file), end: call.end, name: name ?? null, evidence,
-      ...slot ? { slot, enabledResult: !inverted } : {}, ...ecs ? {} : { reportedName: reportedName(ts, call) } });
-  }
   visit(file);
-  if (constants.size) {
-    const enums = new Set([...constants].filter(ts.isEnumMember).map(decl => decl.parent));
-    const names = new Set([...constants, ...enums].map(decl => decl.name.getText(file)));
-    function checkUse(node) {
-      if (ts.isIdentifier(node) && names.has(node.text)) {
-        const decl = declaration(node);
-        const ref = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : node;
-        if (ts.isExportSpecifier(node.parent) || (constants.has(decl) && decl.name !== node && !args.has(ref)) ||
-            (enums.has(decl) && decl.name !== node && !ts.isPropertyAccessExpression(node.parent))) {
-          throw new Error(`Unsupported use of ${node.text} in ${path}. Review indirect references manually.`);
-        }
-      }
-      ts.forEachChild(node, checkUse);
-    }
-    checkUse(file);
-  }
-  return { targets, controls, results, unbound: [...constants].some(decl => !used.has(decl)) };
+  return { controls, results, references };
 }
 
-export function wrapperNames(targets) {
-  return new Set(targets.map(t => t.name ?? t.reportedName).filter(Boolean));
-}
-
-export function wrapperUses(ts, path, text, names) {
-  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-  requireThat(!file.parseDiagnostics.length, `Cannot verify Flight references in ${path}.`);
-  const aliases = new Map();
-  let uses = 0;
-  for (const node of file.statements) {
-    const imports = ts.isImportDeclaration(node) && node.importClause?.namedBindings;
-    if (!imports || !ts.isNamedImports(imports)) continue;
-    for (const spec of imports.elements) {
-      const name = (spec.propertyName ?? spec.name).text;
-      if (names.has(name)) {
-        aliases.set(spec.name.text, name);
-        uses++;
-      }
-    }
-  }
+function wrapperUses(ts, file, names) {
   function visit(node) {
+    if (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) return names.has((node.propertyName ?? node.name).text);
     if (ts.isCallExpression(node)) {
       const expr = node.expression;
-      const name = ts.isIdentifier(expr) ? aliases.get(expr.text) ?? expr.text :
-        ts.isPropertyAccessExpression(expr) ? expr.name.text : null;
-      if (names.has(name)) uses++;
-    } else if (ts.isExportSpecifier(node) && names.has((node.propertyName ?? node.name).text)) {
-      uses++;
+      if (names.has(ts.isIdentifier(expr) ? expr.text : expr.name?.text)) return true;
     }
-    ts.forEachChild(node, visit);
+    return ts.forEachChild(node, visit);
   }
-  visit(file);
-  return uses;
+  return visit(file);
 }
 
-function matches(repo, sha, terms, wholeWord) {
-  const hits = repo.git('grep', '-IlzF', ...wholeWord ? ['-w'] : [], ...terms.flatMap(t => ['-e', t]),
-    ...sha ? [sha] : [], '--', '*.ts', '*.tsx').split('\0').filter(Boolean);
-  requireThat(hits.length <= pathLimit, 'Too many source matches for one Flight. Review the scope manually.');
-  const prefix = sha ? `${sha}:` : '';
-  return hits.map(spec => {
-    requireThat(spec.startsWith(prefix), 'Unexpected Git search result.');
-    return spec.slice(prefix.length);
-  }).filter(path => !path.startsWith('odsp-common/ecs-flight/'));
+export function selectedSource(plan, path, text) {
+  let boundary = text.length;
+  for (const site of plan.targets.filter(t => t.path === path).sort((a, b) => b.start - a.start)) {
+    requireThat(site.end <= boundary && text.slice(site.start, site.end) === site.evidence,
+      `Overlapping or stale Flight source at ${path}:${site.line}.`);
+    boundary = site.start;
+    text = text.slice(0, site.start) + site.after + text.slice(site.end);
+  }
+  return text;
 }
 
-export function flightPlan(repo, workspace, flight, createPr, changed) {
-  const { sha } = workspace;
+export function flightPlan(repo, request, reply, editable) {
+  const { workspace: { sha }, flight, direction } = request;
   const ts = parser(repo.dir);
-  const targets = [];
-  const sources = new Map();
-  let bytes = 0;
-  function source(path) {
-    if (sources.has(path)) return sources.get(path);
-    const text = repo.git('show', `${sha}:${path}`);
-    bytes += Buffer.byteLength(text);
-    requireThat(bytes <= 32 * 1024 * 1024, 'Flight evidence exceeds 32 MiB of source.');
-    sources.set(path, text);
-    return text;
-  }
-  const ecs = flight.kind === 'ECS';
-  // FoR evidence comes from the completed command's diff. Check the working tree for missed calls.
-  const files = ecs ? matches(repo, sha, [flight.id], false) : new Set([...changed, ...matches(repo, null, [flight.id], true)]);
-  for (const path of files) {
-    if (fixture.test(path)) continue;
-    const text = source(path);
-    if (!text.includes(flight.id)) continue;
-    const analysis = analyze(ts, path, text, flight);
-    requireThat(!analysis.unbound, `Cannot resolve a ${flight.kind} constant in ${path}. Review indirect uses manually.`);
-    requireThat(ecs || changed.includes(path) || !analysis.targets.length, `Incomplete FoR removal: ${flight.id} remains in ${path}.`);
-    targets.push(...analysis.targets);
-    requireThat(targets.length <= 64, 'More than 64 Flight calls. Review the scope manually.');
-  }
-  requireThat(targets.length, ecs ? `No supported ECS application call for ${flight.id} at ${sha}.` :
-    `Flight-Killer reported success but the diff does not confirm removal of FoR ${flight.id} at ${sha}.`);
-  const names = wrapperNames(targets);
-  const paths = new Set(targets.map(t => t.path));
-  if (names.size) {
-    for (const path of matches(repo, sha, [...names], true)) {
-      if (paths.has(path)) continue;
-      if (ecs || wrapperUses(ts, path, source(path), names)) paths.add(path);
-    }
-  }
   const projectOf = projectsAt(repo, sha);
+  const files = new Map();
+  let bytes = 0;
+  function load(path) {
+    requireThat(typeof path === 'string' && editable(path) && /\.tsx?$/.test(path) && !fixture.test(path) &&
+      !path.startsWith('odsp-common/ecs-flight/'), `Not an editable Flight source: ${path}.`);
+    if (!files.has(path)) {
+      const text = repo.git('show', `${sha}:${path}`);
+      bytes += Buffer.byteLength(text);
+      requireThat(files.size < pathLimit && bytes <= 32 * 1024 * 1024, 'Flight evidence exceeds 256 files or 32 MiB.');
+      files.set(path, sourceFile(ts, path, text));
+    }
+    return files.get(path);
+  }
+  function search(terms, wholeWord) {
+    const hits = repo.git('grep', '-IlzF', ...wholeWord ? ['-w'] : [], ...terms.flatMap(t => ['-e', t]),
+      sha, '--', '*.ts', '*.tsx').split('\0').filter(Boolean);
+    const paths = hits.map(spec => {
+      requireThat(spec.startsWith(`${sha}:`), 'Unexpected Git search result.');
+      return spec.slice(sha.length + 1);
+    }).filter(path => !fixture.test(path) && !path.startsWith('odsp-common/ecs-flight/'));
+    requireThat(paths.length <= pathLimit, 'Too many Flight search matches. Review the scope manually.');
+    return paths;
+  }
+  const { edits, sources = [] } = reply;
+  requireThat(Array.isArray(edits) && edits.length > 0 && edits.length <= 64 && Array.isArray(sources) &&
+    sources.length <= pathLimit, 'Expected 1-64 Flight edits and at most 256 supporting sources.');
+  for (const path of [...search([flight.id], flight.kind === 'FoR'), ...sources, ...edits.map(e => e?.path)]) load(path);
+  const searched = new Set();
+  let info;
+  for (let pass = 0; ; pass++) {
+    info = analyze(ts, files, flight, projectOf, direction);
+    const names = [...info.exports].filter(n => !searched.has(n));
+    if (!names.length) break;
+    requireThat(pass < 4 && names.length <= 64, 'Flight export chain exceeds the verified scope.');
+    const prior = files.size;
+    for (const path of search(names, true)) load(path);
+    if (files.size === prior) break;
+    names.forEach(n => searched.add(n));
+  }
+  const { targets, paths, unresolved, holders, descriptors } = info;
+  requireThat(!unresolved.length, `Unresolved ${flight.kind} source at ${unresolved[0]}. No partial graduation.`);
+  requireThat(targets.length, `No confirmed boolean ${flight.kind} call for ${flight.id} at ${sha}.`);
+  const remaining = [...edits];
+  for (const site of targets) {
+    const index = remaining.findIndex(e => e.path === site.path && e.line === site.line && e.before === site.evidence);
+    requireThat(index >= 0, `Missing or stale Flight edit at ${site.path}:${site.line}.`);
+    const [edit] = remaining.splice(index, 1);
+    const choice = String(direction === 'ON');
+    site.after ??= site.mode === 'factory' ? `() => ${choice}` : choice;
+    requireThat(edit.after === site.after, `Wrong ${direction} replacement at ${site.path}:${site.line}.`);
+  }
+  requireThat(!remaining.length, `Unexpected Flight edit at ${remaining[0]?.path}:${remaining[0]?.line}.`);
+  const names = new Set(targets.map(t => t.name).filter(Boolean));
+  if (names.size) {
+    for (const path of search([...names], true)) if (!paths.has(path) && wrapperUses(ts, load(path), names)) paths.add(path);
+  }
   const scope = [...new Set([...paths].map(path => projectOf(path).projectFolder))].sort();
   requireThat(scope.length <= 3, 'Flight references span more than three Rush projects. Review the scope manually.');
-  const plan = { workspace, flight, createPr, targets, paths: [...paths].sort(), scope };
+  const plan = { ...request, targets, holders, descriptors, paths: [...paths].sort(), scope };
   requireThat(Buffer.byteLength(JSON.stringify(plan)) < 48_000, 'Flight evidence exceeds the handoff limit.');
   return plan;
 }

@@ -5,7 +5,7 @@ Choose a workflow for the existing `/workspaces/odsp-web` checkout. Each inline 
 | Goal | Pack skills | Inline skills |
 | --- | --- | --- |
 | [Investigate and fix an ADO Bug](#investigate-and-fix-an-ado-bug) | [ADO Bug](example_workflows/ado-bug-investigation-and-fix.json) | [ADO Bug inline](example_workflows/ado-bug-investigation-and-fix-inline.json) |
-| [Keep one Flight enabled](#graduate-one-flight) | [Flight](example_workflows/flight-graduation.json) | [Flight inline](example_workflows/flight-graduation-inline.json) |
+| [Keep one Flight ON or OFF](#graduate-one-flight) | [Flight](example_workflows/flight-graduation.json) | [Flight inline](example_workflows/flight-graduation-inline.json) |
 | [Remove KillSwitches by alias](#graduate-killswitches) | [KillSwitch](example_workflows/killswitch-graduation.json) | [KillSwitch inline](example_workflows/killswitch-graduation-inline.json) |
 
 **Flight starts editing without an approval prompt.** Only KillSwitch graduation supports a scan-only run. Turning off Draft prevents publication, not local edits.
@@ -46,12 +46,13 @@ This version supports local TS/TSX regressions in compatible Rush/Heft packages.
 
 ## Graduate one Flight
 
-Use `flight-graduation` or `flight-graduation-inline` from `v0.0.8`. Import the new template rather than repinning a saved `v0.0.7` graph. **Verify rollout readiness before Run.** Starting the workflow authorizes local edits to keep the enabled behavior and sends scoped sources, diffs and diagnostics to the cleanup and review Agents. Neither template changes rollout settings.
+Use `flight-graduation` or `flight-graduation-inline` targeting `v0.0.10`. Import the new template rather than repinning an old graph. **Verify rollout readiness before Run.** The run authorizes local edits and gives the search Agent a temporary checkout of the synchronized commit. Neither template changes rollout settings or the ECS manifest.
 
-1. In **Graduate Flight**, enter one FoR `ExpFeatureNumber` such as `60539`, or one exact, case-sensitive ECS client key such as `Example Feature`. Do not enter a URL, ECS bit index or list.
-2. Leave **Publish verified ADO draft** off for an uncommitted patch on `flight-preview/<run-id>`. Turning it on authorizes a commit, push to `user/<alias>/graduate-flight-<run-id>` and ADO draft targeting `main` after verification. The workflow never merges it.
-3. Select **Run**. After Sync and Prepare, FoR goes straight to Flight-Killer for search and graduation. It needs noninteractive ADO Code Search access. For ECS the program replaces exact matching calls with `true`, without changing `EcsClientFlights.json`. See [execution and limits](docs/workflow.md#flight-detection-and-execution).
-4. Review the patch and `flight-verification.json` after cleanup, independent review and final validation.
+1. In **Graduate Flight**, enter one FoR `ExpFeatureNumber` such as `63298`, or one exact, case-sensitive ECS key. Do not enter a URL, ECS bit index, experiment variant or list.
+2. Choose **ON** to keep the enabled behavior or **OFF** to keep the disabled behavior in source. The choice applies to the target read, not to an entire condition containing it. There is no default direction.
+3. Leave **Publish verified ADO draft** off for an uncommitted patch on `flight-preview/<run-id>`. Turning it on authorizes a commit, push to `user/<alias>/graduate-flight-<run-id>` and ADO draft targeting `main` after verification. The workflow never merges it.
+4. Select **Run**. The Agent uses local `git grep` and follows definitions and callers. A program checks its proposed substitutions before applying them. An unregistered ECS key requires unambiguous boolean source evidence and is flagged in the result. See [supported forms and limits](docs/workflow.md#flight-detection-and-execution).
+5. Review the patch and `flight-verification.json` after cleanup, independent review and final validation. Flight graduation no longer runs Flight-Killer or needs its Code Search PAT. Sync, checkout, package feeds and optional publication still require their normal access.
 
 ## Graduate KillSwitches
 

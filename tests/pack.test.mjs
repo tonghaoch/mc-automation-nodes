@@ -10,8 +10,12 @@ import { executeGraduation } from '../nodes/graduate-killswitches/main.mjs';
 import { advance } from '../nodes/check-ks-graduation/main.mjs';
 import { snapshot } from '../nodes/check-ks-graduation/repair.mjs';
 import { finish } from '../nodes/publish-ks-graduation/main.mjs';
-import { analyze, identify } from '../nodes/graduate-flight/scan.mjs';
-import { confirmKiller, executeGraduation as executeFlight, killerReport } from '../nodes/graduate-flight/main.mjs';
+import { identify } from '../nodes/flight-request/request.mjs';
+import { requestFlight } from '../nodes/flight-request/main.mjs';
+import { sourceFile } from '../nodes/graduate-flight/bindings.mjs';
+import { analyze as analyzeFiles, flightPlan } from '../nodes/graduate-flight/scan.mjs';
+import { editable } from '../nodes/graduate-flight/patch.mjs';
+import { executeGraduation as executeFlight } from '../nodes/graduate-flight/main.mjs';
 import { checkSource, checkTargets } from '../nodes/graduate-flight/policy.mjs';
 import { applyEdits as applyFlightEdits } from '../nodes/check-flight-graduation/repair.mjs';
 import { advance as advanceFlight } from '../nodes/check-flight-graduation/main.mjs';
@@ -566,7 +570,11 @@ test('prepare installs once on the synchronized checkout and stops on failure or
   assert.throws(() => prepare(repo, { workspace }, () => write('rush.json', '{}')), /not clean/);
 });
 
-const flightFlow = { executeGraduation: executeFlight, advance: advanceFlight, finish: finishFlight };
+const flightFlow = {
+  executeGraduation: (repo, inputs, dir, _execute, ado) => executeFlight(repo, inputs, dir, ado),
+  advance: advanceFlight, finish: finishFlight
+};
+const analyze = (ts, path, text, flight) => analyzeFiles(ts, new Map([[path, sourceFile(ts, path, text)]]), flight);
 const flightFile = 'editor/src/Flights.ts';
 const registry = 'odsp-common/ecs-flight/src/EcsClientFlights.json';
 const manifest = { 'Demo Feature': 0, 'Demo Feature v2': 1, NotInCode: 2 };
@@ -578,28 +586,56 @@ export function showToolbar() { return ${forCall}; }
 export const old = () => readState() && !${ecsCall};
 export const modern = () => active("Demo Feature") && _SPFlight.isEcsFlightEnabled('Demo Feature v2');
 `;
-const killerResult = `Graduated 1 Flight(s) successfully.
-| 60539 | showToolbar | ${flightFile} |
-Running prettier...`;
+const forEdit = { path: flightFile, line: 3, before: forCall, after: 'true' };
+const ecsEdits = [
+  { path: flightFile, line: 4, before: ecsCall, after: 'true' },
+  { path: flightFile, line: 5, before: 'active("Demo Feature")', after: 'true' }
+];
 
 function flightFixture(t, flight, create_pr = false, files = {}) {
   const f = fixture(t, null, {
     [flightFile]: flightSource, [registry]: JSON.stringify(manifest),
+    'odsp-common/ecs-flight/src/EcsClientExperiments.json': '{"MultiVariant":0}',
     'editor/src/Flights.test.ts': `test("fixture only", () => expect(active('NotInCode')).toBe(false));\n`,
     ...files
   });
   f.inputs = { workspace: f.inputs.candidates.workspace, flight, create_pr };
   f.calls.length = 0;
+  f.job = (graduate_to, edits, sources = []) => {
+    const { request } = requestFlight(f.repo, { ...f.inputs, graduate_to }, mkdtempSync(join(f.base, 'request-')));
+    const file = response(mkdtempSync(join(f.base, 'reply-')), {
+      id: request.id, sha: request.workspace.sha, direction: graduate_to, decision: 'graduate', sources, edits
+    });
+    return { request, create_pr, response: file };
+  };
   return f;
 }
 
-test('Flight resolves one exact name or number, never a manifest bit, partial match or list', () => {
+test('Flight distinguishes registered keys from exact source candidates without guessing a manifest bit', () => {
   assert.deepEqual(identify(' 60539 ', manifest), { kind: 'FoR', id: '60539' });
-  assert.deepEqual(identify('Demo Feature', manifest), { kind: 'ECS', id: 'Demo Feature' });
-  for (const value of [null, 60539, '', ' ', '0', '060539', '60539,60540', '60539 60540', '--pr', 'demo feature', 'Demo', 'toString']) {
+  assert.deepEqual(identify('SourceOnly', manifest), { kind: 'ECS', id: 'SourceOnly', registered: false });
+  assert.deepEqual(identify('client:Flag', manifest), { kind: 'ECS', id: 'client:Flag', registered: false });
+  assert.deepEqual(identify('Demo Feature', manifest), { kind: 'ECS', id: 'Demo Feature', registered: true, index: 0 });
+  for (const value of [null, 60539, '', ' ', '0', '060539', '60539,60540', '60539 60540', '--pr', 'https://example.com']) {
     assert.throws(() => identify(value, manifest), /one FoR|number|exact ECS/);
   }
+  assert.throws(() => identify('broken', { broken: '3' }), /manifest/);
   assert.throws(() => identify('60539', { '60539': 0 }), /Ambiguous/);
+});
+
+test('Flight requires a direction and pins the Agent checkout and reply to that choice', t => {
+  const { repo, inputs, base } = flightFixture(t, 'SourceOnly');
+  for (const graduate_to of [undefined, 'Choose ON or OFF', 'true', false]) {
+    assert.throws(() => requestFlight(repo, { ...inputs, graduate_to }, base), /ON or OFF/);
+  }
+  assert.throws(() => requestFlight(repo, { ...inputs, flight: 'MultiVariant', graduate_to: 'ON' }, base), /experiment/);
+  const job = graduate_to => requestFlight(repo, { ...inputs, graduate_to }, mkdtempSync(join(base, 'request-')));
+  const { code, files, request, summary } = job('OFF');
+  assert.deepEqual(code, { repository: inputs.workspace.repository, sha: inputs.workspace.sha });
+  assert.deepEqual(read(files), request);
+  assert.match(summary, /OFF.*absent/);
+  assert.notEqual(request.id, job('ON').request.id);
+  assert.equal(repo.branch(), 'main');
 });
 
 test('Flight binds imports and literal constants, rejects shadowing and avoids consuming side effects', () => {
@@ -614,9 +650,7 @@ export class Options { static first() { return gate.isEcsFlightEnabled(key); } }
   assert.equal(info(source).targets[0].name, 'first');
   const mixed = source.replace("'Demo Feature'", "('Demo Feature' as const)") + "\ngate.isEcsFlightEnabled('Demo Feature');";
   assert.equal(info(mixed).targets.length, 2);
-  for (const exposed of [source.replace('enum Features', 'export enum Features'), `${source}\nexport { Features };`]) {
-    assert.throws(() => info(exposed, '60539'), /unsupported/i);
-  }
+  assert.ok(info(source.replace('enum Features', 'export enum Features'), '60539').exports.has('First'));
   for (const code of [
     source.replace('static first()', 'static first(gate)'),
     source.replace('@microsoft/sp-core-library', 'another-module'),
@@ -624,6 +658,204 @@ export class Options { static first() { return gate.isEcsFlightEnabled(key); } }
     source.replace('isEcsFlightEnabled(key)', 'isEcsFlightEnabled(key, mutate())'),
     source.replace('gate.isEcsFlightEnabled', 'gate?.isEcsFlightEnabled')
   ]) assert.throws(() => info(code), /unsupported/i);
+});
+
+test('Flight follows FoR and ECS through typed descriptors, aliases, page snapshots and local wrappers', () => {
+  const ts = parser(process.cwd());
+  const source = `import { _SPFlight as gate } from '@microsoft/sp-core-library';
+import Overrides from '@msinternal/utilities-features/lib/FeatureOverrides';
+import { Features, isSPFeatureEnabled, isSPEcsFeatureEnabled } from '@msinternal/utilities-features';
+import { isFeatureEnabled as legacy, isEcsFeatureEnabled } from '@ms/app-cores-odsp/lib/utilities/features/isFeatureEnabled';
+import { isEcsFlightEnabled } from '@msinternal/ecs-flight';
+const ids = { page: 60539, other: 60540 } as const;
+const odb: IFeature = { ODB: ids.page };
+const name = 'SourceOnly';
+const key: IEcsFeature = { ODBECS: name, Fallback: false };
+const alias = key;
+function page(id: number) { return gate.isEnabled(id); }
+const entries = [
+  page(ids.page), page(ids.other), Overrides.isFeatureEnabled(odb, context.ExpFeatures),
+  Features.isFeatureEnabled(odb), legacy(odb), isSPFeatureEnabled(odb, flags),
+  gate.isEcsFlightEnabled(name), isEcsFlightEnabled(name, flags), Overrides.isEcsFeatureEnabled(alias),
+  isEcsFeatureEnabled({ ODBECS: name }), Features.isFeatureEnabled(key), isSPEcsFeatureEnabled(key, flags)
+];`;
+  const calls = value => analyze(ts, flightFile, source, identify(value, manifest)).targets.map(t => t.evidence);
+  assert.deepEqual(calls('60539'), ['page(ids.page)', 'Overrides.isFeatureEnabled(odb, context.ExpFeatures)',
+    'Features.isFeatureEnabled(odb)', 'legacy(odb)', 'isSPFeatureEnabled(odb, flags)']);
+  assert.deepEqual(calls('SourceOnly'), ['gate.isEcsFlightEnabled(name)', 'isEcsFlightEnabled(name, flags)',
+    'Overrides.isEcsFeatureEnabled(alias)', 'isEcsFeatureEnabled({ ODBECS: name })', 'Features.isFeatureEnabled(key)',
+    'isSPEcsFeatureEnabled(key, flags)']);
+});
+
+test('Flight follows a pure descriptor forwarder but never treats a composite wrapper as the target', () => {
+  const ts = parser(process.cwd());
+  const flight = identify('60539', manifest);
+  const code = `import { FeatureOverrides as checks } from '@msinternal/utilities-features';
+function localCheck(id: number) { return checks.isFeatureEnabled({ ODB: id }); }
+const use = () => localCheck(60539) && stillRequired();
+`;
+  assert.deepEqual(analyze(ts, flightFile, code, flight).targets.map(t => t.evidence), ['localCheck(60539)']);
+  assert.throws(() => analyze(ts, flightFile, code.replace('return checks', 'return unrelated() && checks'), flight),
+    /unsupported.*Flights\.ts:3/);
+});
+
+test('Flight edits only ODB in a mixed channel declaration and ignores other numeric domains', () => {
+  const ts = parser(process.cwd());
+  const flight = identify('60539', manifest);
+  const code = `import { FeatureOverrides } from '@msinternal/utilities-features';
+const channels = { ODB: 60539, ODC: 'Another', ECS: 900, OneDrive: true, Fallback: false };
+const use = () => FeatureOverrides.isFeatureEnabled(channels);
+const legacy = () => FeatureOverrides.isFeatureEnabled({ ECS: 60539 });
+const debug = () => FeatureOverrides.isFeatureEnabled({ ODB: -60539 });
+`;
+  const sites = analyze(ts, flightFile, code, flight).targets;
+  assert.deepEqual(sites.map(s => [s.mode, s.line, s.evidence]), [['field', 2, '60539']]);
+  const selected = code.replace('ODB: 60539', 'ODB: false');
+  const plan = { flight, direction: 'OFF', targets: sites };
+  for (const wrong of [selected.replace('ODB: false', 'ODB: true'), selected.replace("ODC: 'Another'", 'ODC: true')]) {
+    assert.throws(() => checkSource({ dir: process.cwd() }, plan, flightFile,
+      selected.split('\n')[1], wrong.split('\n')[1]), /control change/);
+  }
+});
+
+test('Flight stops on mixed providers, lookalike imports and mutable or effectful arguments', () => {
+  const ts = parser(process.cwd());
+  const flight = identify('Key', manifest);
+  for (const code of [
+    `import { isEcsFeatureEnabled as on } from 'unrelated/utilities/features/isFeatureEnabled';
+     on({ ODBECS: 'Key' });`,
+    `import { FeatureOverrides } from '@msinternal/utilities-features';
+     const feature = { ODBECS: 'Key' }; feature.ODBECS = 'Another'; FeatureOverrides.isEcsFeatureEnabled(feature);`,
+    `import { isEcsFlightEnabled } from '@msinternal/ecs-flight'; isEcsFlightEnabled('Key', sideEffect());`,
+    `import { getEcsExperimentVariant } from '@msinternal/ecs-flight'; getEcsExperimentVariant('Key');`
+  ]) assert.throws(() => analyze(ts, flightFile, code, flight), /unsupported|ambiguous|mutat/i);
+  const video = 'odsp-next/apps/video-hub/src/app/Sample.tsx';
+  const mixed = `import { useEcsBooleanSetting } from '../hooks/useEcsBooleanSetting';
+import { isEcsFlightEnabled } from '@msinternal/ecs-flight';
+const a = useEcsBooleanSetting('Key'); const b = isEcsFlightEnabled('Key');`;
+  assert.throws(() => analyze(ts, video, mixed, flight), /across providers/);
+});
+
+test('Flight handles service-worker snapshots, classic reads, feature switchers and ECS bitset readers by source', () => {
+  const ts = parser(process.cwd());
+  const sw = 'odsp-common/odsp-serviceworker/sp-serviceworker/src/Reader.ts';
+  const player = 'stream/components/OnePlayerMsOdspPlaybackSources/src/bootstrapping/';
+  const cases = [
+    [sw, `import Handler from './SPPageHandler'; class Page extends Handler { get f() { return this.isFlightEnabled(60539); } }`,
+      '60539', 'this.isFlightEnabled(60539)'],
+    [sw, `import SPConfig from './SPConfig'; SPConfig.current.isEcsFlightEnabled('Demo Feature', flags);`,
+      'Demo Feature', `SPConfig.current.isEcsFlightEnabled('Demo Feature', flags)`],
+    ['odsp-common/jsgrid/src/legacy/init.ts', 'Flighting.VariantConfiguration.IsExpFeatureClientEnabled(60539);',
+      '60539', 'Flighting.VariantConfiguration.IsExpFeatureClientEnabled(60539)'],
+    [flightFile, `import * as fs from '@msinternal/feature-switcher'; fs.isEnabled({ ODB: 60539 }, ctx, { killSwitch: other });`,
+      '60539', '60539'],
+    [flightFile, `import * as sp from '@microsoft/sp-core-library'; sp._SPFlight.isEnabled(60539);`,
+      '60539', 'sp._SPFlight.isEnabled(60539)'],
+    [player + 'media.ts', `const config = {name:'Demo Feature', index:0}; isEcsClientFlightEnabled(config, page);`,
+      'Demo Feature', 'isEcsClientFlightEnabled(config, page)']
+  ];
+  for (const [path, code, id, site] of cases) {
+    assert.deepEqual(analyze(ts, path, code, identify(id, manifest)).targets.map(t => t.evidence), [site], code);
+  }
+  const [path, code, id] = cases.at(-1);
+  assert.throws(() => analyze(ts, path, code.replace('index:0', 'index:1'), identify(id, manifest)), /index/);
+});
+
+test('Flight verifies an exported descriptor through package exports, and follows table members rather than a shared name', () => {
+  const ts = parser(process.cwd());
+  const files = new Map(Object.entries({
+    'editor/src/index.ts': `export { ids } from './Gate';`,
+    'editor/src/Gate.ts': `export const ids = { small: 60539, unrelated: 605390 } as const;`,
+    'other/src/Use.ts': `import { ids as keys } from '@example/editor';
+import { _SPFlight } from '@microsoft/sp-core-library';
+export const f = () => _SPFlight.isEnabled(keys.small) && _SPFlight.isEnabled(keys.unrelated);`
+  }).map(([p, code]) => [p, sourceFile(ts, p, code)]));
+  const result = analyzeFiles(ts, files, identify('60539', manifest), p => {
+    const projectFolder = p.split('/')[0];
+    return { projectFolder, packageName: `@example/${projectFolder}` };
+  });
+  assert.deepEqual(result.targets.map(t => t.evidence), ['_SPFlight.isEnabled(keys.small)']);
+  assert.ok(result.exports.has('small'));
+});
+
+test('Flight binds element and destructured reads to the same table entry, never a mutable lookup', () => {
+  const ts = parser(process.cwd());
+  const code = `import { _SPFlight as gate } from '@microsoft/sp-core-library';
+const ids = { target: 60539, other: 60540 } as const;
+const {target: local} = ids;
+const result = gate.isEnabled(ids.target) && gate.isEnabled(ids['target']) && gate.isEnabled(local);
+`;
+  const check = text => analyze(ts, flightFile, text, identify('60539', manifest)).targets;
+  assert.deepEqual(check(code).map(t => t.evidence), ['gate.isEnabled(ids.target)', "gate.isEnabled(ids['target'])", 'gate.isEnabled(local)']);
+  for (const extra of [`ids['target'] = 60540;`, `ids[which] = 60540;`, `gate.isEnabled(ids[which]);`]) {
+    assert.throws(() => check(code + extra), /unsupported|ambiguous/i);
+  }
+});
+
+test('Flight refuses a reassigned forwarder, a conflicting service-worker method, or a snapshot getter', () => {
+  const ts = parser(process.cwd());
+  const flight = identify('60539', manifest);
+  const sw = 'odsp-common/odsp-serviceworker/sp-serviceworker/src/Reader.ts';
+  for (const code of [
+    `import { _SPFlight as gate } from '@microsoft/sp-core-library';
+     let read = id => gate.isEnabled(id); read = id => !gate.isEnabled(id); read(60539);`,
+    `class Reader { isFlightEnabled(id) { return !this.read(id); } get active() { return this.isFlightEnabled(60539); } }`,
+    `import { FeatureOverrides } from '@msinternal/utilities-features';
+     const ctx = { get exp() { mark(); return []; } }; FeatureOverrides.isFeatureEnabled({ODB:60539}, ctx.exp);`
+  ]) assert.throws(() => analyze(ts, sw, code, flight), /ambiguous|unsupported/i, code);
+});
+
+test('Flight selects a single operand of a paired rollout without forcing its sibling or experiment', () => {
+  const ts = parser(process.cwd());
+  const paired = `import { _SPFlight as gate } from '@microsoft/sp-core-library';
+import { isEAPFeatureEnabled } from '@msinternal/sp-vinci-data-provider';
+const enabled = isEAPFeatureEnabled(60539, 60540, eligible);`;
+  const player = 'stream/components/OnePlayerMsOdspPlaybackSources/src/bootstrapping/context.ts';
+  const experiment = `import { isFeatureOrExperimentEnabled, isExperimentEnabledOrOverridden as treatment } from './features';
+const enabled = isFeatureOrExperimentEnabled(60539, 90210, context);`;
+  const replacement = (code, id, direction, path = flightFile) =>
+    analyzeFiles(ts, new Map([[path, sourceFile(ts, path, code)]]), identify(id, manifest), undefined, direction).targets[0].after;
+  assert.equal(replacement(paired, '60539', 'ON'), 'true');
+  assert.equal(replacement(paired, '60539', 'OFF'), '(gate.isEnabled(60540) && eligible)');
+  assert.equal(replacement(paired, '60540', 'ON'), '(gate.isEnabled(60539) || eligible)');
+  assert.equal(replacement(paired, '60540', 'OFF'), 'gate.isEnabled(60539)');
+  assert.equal(replacement(experiment, '60539', 'OFF', player), '(treatment(90210, context) > 0)');
+  assert.equal(replacement(experiment, '60539', 'ON', player), '(treatment(90210, context) > 0 || true)');
+  assert.throws(() => replacement(paired.replace('eligible', 'checkEligibility()'), '60540', 'OFF'), /unsupported/i);
+  assert.throws(() => replacement(experiment, '90210', 'ON', player), /unsupported/i);
+});
+
+test('Flight will not discard an active sibling rule in a search predicate factory', () => {
+  const ts = parser(process.cwd());
+  const path = 'sp-client/libraries/sp-search-common/src/flights.ts';
+  const source = `import { _SPFlight } from '@microsoft/sp-core-library';
+const protectedId = 60539;
+function makeFlightCheck(id) {
+  return () => {
+    if (id === protectedId && !rollback()) return true;
+    return _SPFlight.isEnabled(id);
+  };
+}
+export const guarded = makeFlightCheck(protectedId);
+export const other = makeFlightCheck(60540);`;
+  assert.throws(() => analyze(ts, path, source, identify('60539', manifest)), /unsupported/i);
+  assert.equal(analyze(ts, path, source, identify('60540', manifest)).targets[0].mode, 'factory');
+});
+
+test('Flight protects per-file local polarity and sibling calls through forwarding functions in repair', () => {
+  const ts = parser(process.cwd());
+  const flight = identify('60539', manifest);
+  const before = `import { _SPFlight as gate } from '@microsoft/sp-core-library';
+function read(n) { return gate.isEnabled(n); }
+function run() { const enabled = read(60539); return enabled && read(60540) && isNeighborFlightEnabled(); }`;
+  const sources = new Map([['editor/src/First.ts', 'function run() { const a = true; }'], [flightFile, before]]
+    .map(([p, text]) => [p, sourceFile(ts, p, text)]));
+  const plan = { direction: 'ON', flight, targets: analyzeFiles(ts, sources, flight).targets };
+  const selected = before.replace('read(60539)', 'true');
+  for (const [old, next] of [['= true', '= false'], ['read(60540)', '!read(60540)'], ['isNeighborFlightEnabled()', '!isNeighborFlightEnabled()']]) {
+    assert.throws(() => checkSource({ dir: process.cwd() }, plan, flightFile, selected, selected.replace(old, next)),
+      /ON behavior|control change/, next);
+  }
 });
 
 test('Flight catches disabled direct results and changes to the polarity of a sibling gate', () => {
@@ -635,11 +867,11 @@ export function allow() { return ${forCall}; }
 export const legacy = () => !${forCall};
 export const both = () => ${forCall} && _SPFlight.isEnabled(12345);
 `;
-  const approved = { flight, targets: analyze(ts, flightFile, source, flight).targets };
+  const approved = { flight, direction: 'ON', targets: analyze(ts, flightFile, source, flight).targets };
   const enabled = source.replace(`return ${forCall};`, 'return true;').replace(`!${forCall}`, 'false').replace(`${forCall} && `, '');
-  checkSource(repo, approved, flightFile, source, enabled);
+  checkSource(repo, approved, flightFile, source.replaceAll(forCall, 'true'), enabled);
   for (const wrong of [enabled.replace('return true;', 'return false;'), enabled.replace('=> false;', '=> true;')]) {
-    assert.throws(() => checkSource(repo, approved, flightFile, source, wrong), /enabled behavior/);
+    assert.throws(() => checkSource(repo, approved, flightFile, enabled, wrong), /ON behavior/);
   }
   const negated = enabled.replace('=> _SPFlight', '=> !_SPFlight');
   assert.throws(() => checkSource(repo, approved, flightFile, enabled, negated), /Unapproved control/);
@@ -654,11 +886,11 @@ export function choose(positive: boolean) {
   if (positive) { const on = active('Demo Feature'); return on; }
   else { const on = !active('Demo Feature'); return on; }
 }`;
-  const approved = { flight, targets: analyze(parser(repo.dir), flightFile, source, flight).targets };
+  const approved = { flight, direction: 'ON', targets: analyze(parser(repo.dir), flightFile, source, flight).targets };
   const enabled = source.replaceAll("active('Demo Feature')", 'true');
-  checkSource(repo, approved, flightFile, source, enabled);
+  checkSource(repo, approved, flightFile, enabled, enabled);
   for (const wrong of [enabled.replace('= true', '= false'), enabled.replace('!true', 'true')]) {
-    assert.throws(() => checkSource(repo, approved, flightFile, source, wrong), /enabled behavior/);
+    assert.throws(() => checkSource(repo, approved, flightFile, enabled, wrong), /ON behavior/);
   }
 });
 
@@ -668,38 +900,77 @@ test('Flight refuses rather than partially graduating a key also passed indirect
   for (const indirect of [
     `_SPFlight['isEcsFlightEnabled']('Demo Feature');`,
     `const flag = _SPFlight.isEcsFlightEnabled; flag('Demo Feature');`,
-    `const name = 'Demo Feature'; active(name); active(name ?? 'other');`,
-    `const name = 'Demo Feature'; active(name); export { name };`
+    `const name = 'Demo Feature'; active(name); active(name ?? 'other');`
   ]) assert.throws(() => analyze(ts, flightFile, flightSource + indirect, flight), /unsupported|ambiguous/i, indirect);
 });
 
-test('Flight rejects incomplete or failed FoR output even if the command exits zero', () => {
-  const plan = { flight: { id: '60539' }, targets: [{ path: flightFile, reportedName: 'showToolbar' }] };
-  const confirm = output => confirmKiller(killerReport(output, plan.flight.id), plan);
-  confirm(killerResult.replace(flightFile, `../${flightFile}`));
-  confirm(killerResult.replace(`showToolbar | ${flightFile}`, `show | ${flightFile} |\n| | Toolbar |`));
-  for (const output of [
-    'Flight ID not found: 60539', 'No Flight found.', killerResult.replace('60539', '605390'),
-    killerResult.replace(flightFile, 'other/Unknown.ts'), killerResult.replace('Running prettier...', ''),
-    killerResult.replace(flightFile, `archive/${flightFile}`), killerResult.replace('showToolbar', 'otherGate'),
-    killerResult.replace('Graduated 1', 'Graduated 2'),
-    `${killerResult}\nError: save failed`, `${killerResult}\nFailed to run prettier.`,
-    `Flight can only be graduated locally: 60539\n${killerResult}`
-  ]) assert.throws(() => confirm(output), /did not confirm FoR 60539/);
+test('Flight does not drop an unresolved indexed or data-driven use from a valid key proposal', () => {
+  const flight = identify('Key', manifest);
+  const before = `_SPFlight.isEcsFlightEnabled('Key')`;
+  const code = `import { _SPFlight } from '@microsoft/sp-core-library'; ${before};`;
+  for (const indirect of [
+    `const legacy = { ECS: ActiveEcsClientFlights.EcsClientFlightInfo.Key };`,
+    `const config = { switchType: 'ecsFlight', id: 'Key' };`,
+    `const resolver = { name: 'Key', index: 0 };`
+  ]) {
+    const repo = { dir: process.cwd(), git(cmd, arg) {
+      if (cmd === 'grep') return `base:${flightFile}\0`;
+      if (arg === 'base:rush.json') return '{"projects":[{"projectFolder":"editor","packageName":"@example/editor"}]}';
+      return code + indirect;
+    } };
+    assert.throws(() => flightPlan(repo, { workspace: { sha: 'base' }, direction: 'OFF', flight },
+      { edits: [{ path: flightFile, line: 1, before, after: 'false' }] }, editable), /unsupported|unresolved/i);
+  }
+});
+
+test('Flight search discards fixtures before enforcing its file budget and never takes a partial result', () => {
+  let hits = Array.from({ length: 280 }, (_, i) => `editor/src/__tests__/file${i}.ts`);
+  const repo = { dir: process.cwd(), git(cmd, arg) {
+    if (cmd === 'grep') return [flightFile, ...hits].map(p => `base:${p}\0`).join('');
+    assert.equal(cmd, 'show');
+    if (arg === 'base:rush.json') return '{"projects":[{"projectFolder":"editor","packageName":"@example/editor"}]}';
+    assert.equal(arg, `base:${flightFile}`);
+    return flightSource;
+  } };
+  const plan = () => flightPlan(repo, { workspace: { sha: 'base' }, direction: 'ON', flight: identify('60539', manifest) },
+    { edits: [forEdit] }, editable);
+  assert.deepEqual(plan().paths, [flightFile]);
+  hits = hits.map(p => p.replace('__tests__/', ''));
+  assert.throws(plan, /Too many Flight search matches/);
+});
+test('Flight stops before branching on an incomplete search, stale reply, changed choice or unrelated edit', async t => {
+  const { repo, job, base, calls } = flightFixture(t, '60539');
+  const inputs = job('ON', [forEdit]);
+  const data = read(inputs.response[0]);
+  const attempt = changes => executeFlight(repo, { ...inputs, response: response(base, { ...data, ...changes }) }, base);
+  await assert.rejects(attempt({ decision: 'blocked', reason: 'Unresolved dynamic caller' }), /No edits applied/);
+  for (const changed of [{ id: 'another' }, { direction: 'OFF' }, { sha: 'a'.repeat(40) }]) {
+    await assert.rejects(attempt(changed), /Stale Flight/);
+  }
+  await assert.rejects(attempt({ edits: [{ ...forEdit, line: 1 }] }), /stale Flight edit/);
+  await assert.rejects(attempt({ edits: [forEdit, { ...forEdit, path: '../outside' }] }), /editable/);
+  await assert.rejects(attempt({ edits: [forEdit, { ...forEdit, path: 'other/Unrelated.ts' }] }), /Unexpected Flight edit/);
+  await assert.rejects(executeFlight(repo, { ...inputs, create_pr: true }, base), /Draft choice/);
+  await assert.rejects(executeFlight(repo, { ...inputs, request: { ...inputs.request, direction: 'OFF' } }, base), /request/);
+  assert.equal(repo.branch(), 'main');
+  assert.equal(repo.isDirty(), false);
+  assert.ok(!calls.some(c => ['switch', 'POST', 'push', 'apply'].includes(c[0])));
 });
 
 test('Flight ECS replaces only matching calls, rechecks repairs and leaves the manifest and Draft alone', async t => {
-  const { repo, inputs, base, execute, calls } = flightFixture(t, 'Demo Feature', false, {
+  const { repo, job, base, execute, calls } = flightFixture(t, 'Demo Feature', false, {
     'editor/src/__mocks__/Gate.ts': flightSource.replaceAll('Demo Feature', 'NotInCode'),
     'editor/src/__fixtures__/Gate.ts': flightSource.replaceAll('Demo Feature', 'NotInCode')
   });
-  await assert.rejects(executeFlight(repo, { ...inputs, flight: 'NotInCode' }, base, execute), /No supported ECS application call/);
-  await assert.rejects(executeFlight(repo, { ...inputs, create_pr: 'true' }, base, execute), /Draft/);
-  await assert.rejects(executeFlight(repo, { ...inputs, workspace: { ...inputs.workspace, sha: 'a'.repeat(40) } }, base, execute), /SHA/);
+  const inputs = job('ON', ecsEdits);
+  await assert.rejects(executeFlight(repo, { ...inputs, create_pr: 'true' }, base), /Draft/);
+  const other = structuredClone(inputs);
+  other.request.workspace.sha = 'a'.repeat(40);
+  await assert.rejects(executeFlight(repo, other, base), /SHA/);
   assert.equal(repo.branch(), 'main');
   const result = await graduate(repo, inputs, base, execute, null, (state, step, round) => {
     if (step !== 'apply' || round !== 1) return {};
-    assert.deepEqual(state.plan.flight, { kind: 'ECS', id: 'Demo Feature' });
+    assert.deepEqual(state.plan.flight, { kind: 'ECS', id: 'Demo Feature', registered: true, index: 0 });
     assert.equal(state.plan.targets.length, 2);
     const text = state.files[flightFile];
     assert.equal(text, flightSource.replace(ecsCall, 'true').replace('active("Demo Feature")', 'true'));
@@ -718,33 +989,41 @@ const odbSource = `import { FeatureOverrides } from '@msinternal/utilities-featu
 export function isWikiEnabled() { return FeatureOverrides.isFeatureEnabled({ ODB: 63298 }); }
 `;
 
-test('Flight 63298 reaches Flight-Killer without a source scan and surfaces a zero-exit missing result', async t => {
-  const { repo, inputs, base, calls } = flightFixture(t, '63298', false, { [flightFile]: odbSource });
-  const commands = [];
-  await assert.rejects(executeFlight(repo, inputs, base, (cwd, exe, args) => {
-    commands.push([exe, ...args]);
-    if (args[0] === 'flight-killer') {
-      assert.equal(repo.branch(), 'flight-preview/run-1');
-      assert.ok(!calls.some(([cmd, spec]) => cmd === 'grep' || (cmd === 'show' && spec.endsWith('.ts'))));
-      return 'Flight ID not found: 63298\nNo Flight found for all IDs.';
-    }
-    return '';
-  }), /Flight-Killer.*63298.*No Flight found/i);
-  assert.deepEqual(commands, [['rush', 'build', '-t', '@msinternal/x-killer'], ['rush', 'flight-killer', '--id', '63298']]);
-  assert.equal(repo.git('diff', 'HEAD'), '');
-  assert.ok(!calls.some(([cmd]) => ['grep', 'push', 'POST', 'commit', 'restore'].includes(cmd)));
+test('Flight applies the requested OFF behavior for 63298 only after a complete local Agent proposal', async t => {
+  const second = 'editor/src/Create.ts';
+  const f = flightFixture(t, '63298', false, { [flightFile]: odbSource, [second]: odbSource.replace('isWikiEnabled', 'readGate') });
+  const { repo, base, calls } = f;
+  const proposal = [flightFile, second].map(path => ({ path, line: 2, before: 'FeatureOverrides.isFeatureEnabled({ ODB: 63298 })', after: 'false' }));
+  await assert.rejects(executeFlight(repo, f.job('OFF', proposal.slice(0, 1)), base), /Missing.*Create\.ts:2/);
+  await assert.rejects(executeFlight(repo, f.job('ON', proposal), base), /Wrong ON/);
+  assert.equal(repo.branch(), 'main');
+  assert.equal(repo.isDirty(), false);
+  const result = await executeFlight(repo, f.job('OFF', proposal), base);
+  assert.equal(read(result.context).plan.direction, 'OFF');
+  assert.equal(result.plan.targets.length, 2);
+  for (const { path } of proposal) assert.match(readFileSync(join(repo.dir, path), 'utf8'), /return false;/);
+  assert.equal(repo.git('diff', '--cached', 'HEAD'), '');
+  assert.ok(!calls.some(c => ['push', 'POST', 'commit', 'restore'].includes(c[0]) || c.includes('flight-killer')));
 });
 
-test('Flight 63298 accepts a matching ODB removal only from Flight-Killer and binds delivery to that run', async t => {
-  const { repo, inputs, base, write, calls, execute, ado } = flightFixture(t, '63298', false, { [flightFile]: odbSource });
-  const result = await verified(repo, inputs, base, (cwd, exe, args) => {
-    if (args[0] !== 'flight-killer') return execute(cwd, exe, args);
-    assert.deepEqual(args, ['flight-killer', '--id', '63298']);
-    assert.ok(!calls.some(([cmd]) => cmd === 'grep'));
-    write(flightFile, odbSource.replace('FeatureOverrides.isFeatureEnabled({ ODB: 63298 })', 'true'));
-    repo.git('add', flightFile);
-    return killerResult.replace('60539', '63298').replace('showToolbar', 'isWikiEnabled');
-  }, ado, undefined, flightFlow);
+test('Flight never infers ECS ownership from the registry alone, substrings, case, comments or tests', async t => {
+  const { repo, job, inputs, base, calls } = flightFixture(t, 'NotInCode', false, {
+    'editor/src/Comment.ts': '// NotInCode\n',
+    'editor/src/__fixtures__/Gate.ts': flightSource.replaceAll('Demo Feature', 'NotInCode')
+  });
+  for (const name of ['NotInCode', 'Demo', 'demo feature']) {
+    inputs.flight = name;
+    await assert.rejects(executeFlight(repo, job('ON', ecsEdits), base), /No confirmed boolean ECS/);
+  }
+  assert.equal(repo.git('diff', 'HEAD'), '');
+  assert.ok(calls.some(([cmd]) => cmd === 'grep'));
+  assert.ok(!calls.some(([cmd]) => ['apply', 'switch', 'push', 'POST', 'commit', 'restore'].includes(cmd)));
+});
+
+test('Flight binds the reviewed behavior for 63298 to delivery and keeps the Draft choice independent', async t => {
+  const { repo, job, base, calls, execute, ado } = flightFixture(t, '63298', false, { [flightFile]: odbSource });
+  const inputs = job('ON', [{ path: flightFile, line: 2, before: 'FeatureOverrides.isFeatureEnabled({ ODB: 63298 })', after: 'true' }]);
+  const result = await verified(repo, inputs, base, execute, ado, undefined, flightFlow);
   const { plan } = result;
   assert.equal(plan.flight.id, '63298');
   assert.equal(plan.targets[0].path, flightFile);
@@ -752,40 +1031,59 @@ test('Flight 63298 accepts a matching ODB removal only from Flight-Killer and bi
   const changed = structuredClone(plan);
   changed.flight.id = '12345';
   await assert.rejects(finishFlight(repo, { ...result, plan: changed, create_pr: false }, base, ado), /changed/i);
+  await assert.rejects(finishFlight(repo, { ...result, plan: { ...plan, direction: 'OFF' }, create_pr: false }, base, ado), /changed/i);
   const delivery = await finishFlight(repo, { ...result, create_pr: false }, base, ado);
   assert.equal(delivery.pr_url, '');
   assert.deepEqual(read(delivery.evidence).plan, plan);
   assert.ok(!calls.some(([cmd]) => ['GET', 'POST', 'push', 'commit'].includes(cmd)));
 });
 
-test('Flight rejects a report that missed an unchanged ODB call in another file', async t => {
-  const { repo, inputs, base, execute, calls, write } = flightFixture(t, '60539', false, {
-    'editor/src/OtherGate.ts': odbSource.replace('63298', '60539')
+test('Flight follows an unregistered ECS key through a re-export, keeps independent controls and reports the gap', async t => {
+  const name = 'Unlisted';
+  const definition = 'editor/src/Definition.ts';
+  const lookup = 'enabled(rollout)';
+  const app = `import { optIn as rollout } from './Alias';
+import { isEcsFeatureEnabled as enabled } from '@ms/app-cores-odsp/lib/utilities/features/isFeatureEnabled';
+export const visible = () => (${lookup} || treatment) && !stop();
+`;
+  const { repo, base, job, execute } = flightFixture(t, name, false, {
+    'editor/src/Key.ts': `export const SEARCH_KEY = '${name}';\n`,
+    [definition]: `import { SEARCH_KEY } from './Key';\nexport const chosen: IEcsFeature = { ODBECS: SEARCH_KEY };\n`,
+    'editor/src/Alias.ts': `export { chosen as optIn } from './Definition';\n`,
+    [flightFile]: app
   });
-  await assert.rejects(executeFlight(repo, inputs, base, (cwd, exe, args) => {
-    if (args[0] !== 'flight-killer') return execute(cwd, exe, args);
-    write(flightFile, flightSource.replace(forCall, 'true'));
-    repo.git('add', flightFile);
-    return killerResult;
-  }), /60539 remains in editor\/src\/OtherGate\.ts/);
-  assert.equal(repo.git('diff', '--cached', '--name-only').trim(), flightFile);
-  assert.ok(!calls.some(([cmd]) => ['restore', 'push', 'POST'].includes(cmd)));
+  const inputs = job('OFF', [{ path: flightFile, line: 3, before: lookup, after: 'false' }]);
+  const result = await graduate(repo, inputs, base, execute, null, (state, step, round) => {
+    if (step !== 'apply' || round !== 1) return {};
+    assert.equal(state.files[flightFile], app.replace(lookup, 'false'));
+    assert.ok(state.plan.paths.includes(definition));
+    assert.ok(state.plan.paths.includes('editor/src/Alias.ts'));
+    assert.ok(state.failures.some(f => f.diagnostic.includes('editor/src/Key.ts')), 'The old ECS key must not be delivered');
+    return { edits: [
+      { path: flightFile, before: state.files[flightFile], after: 'export const visible = () => treatment && !stop();\n', reason: 'Retain the experiment' },
+      { path: 'editor/src/Alias.ts', delete: true, reason: 'No remaining imports' },
+      { path: 'editor/src/Key.ts', delete: true, reason: 'The key is now unused' },
+      { path: definition, delete: true, reason: 'Only this control was defined here' }
+    ] };
+  }, flightFlow);
+  assert.equal(result.validation_results.graduate_to, 'OFF');
+  assert.equal(result.validation_results.flight.registered, false);
+  assert.match(result.summary, /Unlisted.*OFF.*absent/);
+  assert.match(readFileSync(join(repo.dir, flightFile), 'utf8'), /treatment && !stop\(\)/);
+  assert.equal(existsSync(join(repo.dir, definition)), false);
+  assert.equal(readFileSync(join(repo.dir, registry), 'utf8'), JSON.stringify(manifest));
 });
 
 const consumer = 'other/src/Consumer.ts';
 const consumerSource = `import { showToolbar } from '@example/editor';\nexport const visible = showToolbar();\n`;
 
 test('Flight includes untouched wrapper consumers in repair and validation, not mere text matches', async t => {
-  const { repo, inputs, base, execute, write } = flightFixture(t, '60539', false, {
+  const { repo, job, base, execute } = flightFixture(t, '60539', false, {
     [consumer]: consumerSource,
     'other/package.json': JSON.stringify({ name: '@example/other', scripts: { '_phase:test': 'unit' } }),
     'other/src/Comment.ts': '// showToolbar\n'
   });
-  const initial = await executeFlight(repo, inputs, base, (cwd, exe, args) => {
-    if (args[0] !== 'flight-killer') return execute(cwd, exe, args);
-    write(flightFile, flightSource.replace(forCall, 'true'));
-    return killerResult;
-  });
+  const initial = await executeFlight(repo, job('ON', [forEdit]), base);
   assert.deepEqual(initial.plan.paths, [flightFile, consumer]);
   const { context } = advanceFlight(repo, { step: 'diagnose', context: initial.context }, mkdtempSync(join(base, 'check-')), execute);
   const state = read(context);
@@ -794,16 +1092,14 @@ test('Flight includes untouched wrapper consumers in repair and validation, not 
   assert.deepEqual(state.paths, [flightFile]);
 });
 
-test('Flight rejects unrelated staging even in a real consumer with the wrapper call unchanged', async t => {
-  const { repo, inputs, base, execute, write, calls } = flightFixture(t, '60539', false, { [consumer]: consumerSource });
-  await assert.rejects(executeFlight(repo, inputs, base, (cwd, exe, args) => {
-    if (args[0] !== 'flight-killer') return execute(cwd, exe, args);
-    write(flightFile, flightSource.replace(forCall, 'true'));
-    write(consumer, consumerSource + 'export const unrelated = true;\n');
-    repo.git('add', flightFile, consumer);
-    return killerResult;
-  }), /unchanged Flight reference|outside Flight references/i);
-  assert.ok(!calls.some(([cmd]) => cmd === 'restore'));
+test('Flight preserves staged user changes since the Agent checkout', async t => {
+  const { repo, job, base, write, calls } = flightFixture(t, '60539', false, { [consumer]: consumerSource });
+  const inputs = job('ON', [forEdit]);
+  write(consumer, consumerSource + 'export const unrelated = true;\n');
+  repo.git('add', consumer);
+  await assert.rejects(executeFlight(repo, inputs, base), /not clean/);
+  assert.equal(repo.git('diff', '--cached', '--name-only').trim(), consumer);
+  assert.ok(!calls.some(([cmd]) => ['restore', 'switch'].includes(cmd)));
 });
 
 test('Flight limits the combined patch across repair rounds and at delivery', () => {
@@ -822,44 +1118,30 @@ test('Flight limits the combined patch across repair rounds and at delivery', ()
   assert.throws(() => checkTargets(repo, state, paths.concat(edits.map(e => e.path))), /256 changed paths/);
 });
 
-test('Flight FoR executes once without package or PR flags and publishes only the validated draft', async t => {
-  const { repo, inputs, base, execute, write, ado, calls } = flightFixture(t, '60539', true);
-  let runs = 0;
-  const result = await graduate(repo, inputs, base, (cwd, exe, args) => {
-    if (args[0] !== 'flight-killer') return execute(cwd, exe, args);
-    assert.equal(exe, 'rush');
-    assert.deepEqual(args, ['flight-killer', '--id', '60539']);
-    runs++;
-    write(flightFile, flightSource.replace(forCall, 'true'));
-    repo.git('add', flightFile);
-    return killerResult;
-  }, ado, undefined, flightFlow);
-  assert.equal(runs, 1);
+test('Flight FoR publishes only the validated draft without invoking X-Killer', async t => {
+  const { repo, job, base, execute, ado, calls } = flightFixture(t, '60539', true);
+  const result = await graduate(repo, job('ON', [forEdit]), base, execute, ado, undefined, flightFlow);
   assert.equal(result.validation_results.branch, 'user/demo/graduate-flight-run-1');
   assert.equal(repo.branch(), 'main');
   assert.match(result.pr_url, /pullrequest\/42$/);
   assert.equal(calls.filter(c => c[0] === 'POST').length, 1);
-  assert.deepEqual(read(result.evidence).commands, ['rush build -t @msinternal/x-killer', 'rush flight-killer --id 60539']);
+  assert.equal(read(result.evidence).plan.direction, 'ON');
+  assert.ok(!calls.some(c => c.includes('flight-killer') || c.includes('@msinternal/x-killer')));
 });
 
-test('Flight FoR cannot unstage or deliver a partial result', async t => {
-  const { repo, inputs, base, execute, write, calls } = flightFixture(t, '60539', false, {
+test('Flight FoR cannot deliver a partial result when the same expression appears twice', async t => {
+  const { repo, job, base, calls } = flightFixture(t, '60539', false, {
     [flightFile]: flightSource + `export const duplicate = () => ${forCall};\n`
   });
-  await assert.rejects(executeFlight(repo, inputs, base, (cwd, exe, args) => {
-    if (args[0] !== 'flight-killer') return execute(cwd, exe, args);
-    write(flightFile, flightSource + 'export const duplicate = () => true;\n');
-    repo.git('add', flightFile);
-    return killerResult;
-  }), /60539 remains/);
-  assert.equal(repo.git('diff', '--cached', '--name-only').trim(), flightFile);
+  await assert.rejects(executeFlight(repo, job('ON', [forEdit]), base), /Missing.*Flights\.ts:6/);
+  assert.equal(repo.isDirty(), false);
   assert.ok(!calls.some(c => ['push', 'POST', 'restore'].includes(c[0])));
 });
 
 test('Flight blocks an Agent edit to a sibling control before it changes the checkout', async t => {
-  const { repo, inputs, base, execute } = flightFixture(t, 'Demo Feature');
+  const { repo, job, base, execute } = flightFixture(t, 'Demo Feature');
   const dir = () => mkdtempSync(join(base, 'job-'));
-  const initial = await executeFlight(repo, inputs, dir(), execute);
+  const initial = await executeFlight(repo, job('ON', ecsEdits), dir());
   const { context } = advanceFlight(repo, { step: 'diagnose', context: initial.context }, dir(), execute);
   const { id } = read(context);
   const before = repo.git('diff');
@@ -889,12 +1171,12 @@ function checkTemplate(template) {
     assert.ok(node(from).outputs[slot].links.includes(link));
     return [node(from).type, node(from).outputs[slot].name];
   };
-  assert.deepEqual(sourceOf(flight ? 10 : 3, 'workspace'), ['McPrepareOdspWebDependencies', 'workspace']);
+  assert.deepEqual(sourceOf(3, 'workspace'), ['McPrepareOdspWebDependencies', 'workspace']);
   assert.deepEqual(sourceOf(14, 'workspace'), ['McSyncOdspWeb', 'workspace']);
   assert.ok(Buffer.byteLength(text) <= 65536);
   for (const n of graph.nodes.filter(n => n.properties.aux_id)) {
     assert.equal(n.properties.aux_id, 'tonghaoch/mc-automation-nodes');
-    assert.equal(n.properties.ver, flight ? 'v0.0.8' : 'v0.0.6');
+    assert.equal(n.properties.ver, flight ? 'v0.0.10' : 'v0.0.6');
     assert.deepEqual(sourceOf(n.id, 'codespace'), ['FactoryLoadCodespace', 'CODESPACE']);
   }
   const syncDefinition = JSON.parse(readFileSync('nodes/sync-odsp-web/node.json'));
@@ -906,19 +1188,29 @@ function checkTemplate(template) {
   assert.deepEqual(node(2).widgets_values, ['main', false, false]);
   assert.deepEqual(node(2).outputs.map(o => o.name), syncDefinition.outputs.map(o => o.name));
   if (flight) {
+    assert.equal(node(3).type, 'McFlightRequest');
+    assert.equal(node(3).inputs.find(i => i.name === 'flight').type, 'STRING');
+    assert.equal(node(3).inputs.find(i => i.name === 'graduate_to').type, 'COMBO');
+    assert.deepEqual(node(3).widgets_values, ['', 'Choose ON or OFF', false]);
+    assert.deepEqual(sourceOf(3, 'create_pr'), sourceOf(31, 'create_pr'));
+    assert.deepEqual(sourceOf(5, 'code'), ['McFlightRequest', 'code']);
+    assert.deepEqual(sourceOf(5, 'files'), ['McFlightRequest', 'files']);
+    assert.deepEqual(sourceOf(5, 'codespace'), ['FactoryLoadCodespace', 'CODESPACE']);
+    assert.deepEqual(sourceOf(5, 'skills'), [template.endsWith('-inline') ? 'FactoryLoadSkillText' : 'FactoryLoadSkill', 'SKILLS']);
     assert.equal(node(10).type, 'McExecuteFlight');
-    assert.equal(node(10).inputs.find(i => i.name === 'flight').type, 'STRING');
-    assert.equal(node(10).widgets_values[0], '');
+    assert.deepEqual(sourceOf(10, 'request'), ['McFlightRequest', 'request']);
+    assert.deepEqual(sourceOf(10, 'response'), ['FactoryAgent', 'new_files']);
+    assert.equal(graph.links.find(l => l[0] === node(10).inputs.find(i => i.name === 'response').link)[1], 5);
     assert.deepEqual(sourceOf(31, 'plan'), ['McExecuteFlight', 'plan']);
     assert.equal(node(31).type, 'McPublishFlightGraduation');
     assert.equal(node(17).type, 'McCheckFlightGraduation');
     assert.doesNotMatch(text, /McDetect|FactoryApproval|approved_targets|flight-analysis|ks-context\.json|after approval/i);
-    assert.deepEqual(graph.nodes.filter(n => n.type === 'FactoryAgent').map(n => n.id), [18, 20, 22, 24, 26, 28]);
+    assert.deepEqual(graph.nodes.filter(n => n.type === 'FactoryAgent').map(n => n.id), [5, 18, 20, 22, 24, 26, 28]);
   }
   const inline = template.endsWith('-inline');
   const prefix = flight ? 'flight' : 'ks';
   const skills = [[15, `${prefix}-cleanup-and-repair`], [16, `${prefix}-review`]];
-  if (!flight) skills.push([4, 'ks-analysis']);
+  skills.push([4, flight ? 'flight-graduate' : 'ks-analysis']);
   for (const [id, skill] of skills) {
     const text = readFileSync(`${skill}/SKILL.md`, 'utf8');
     assert.ok(text.startsWith(`---\nname: ${skill}\ndescription: `));
